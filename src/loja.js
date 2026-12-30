@@ -1,0 +1,477 @@
+// Estado e regras da loja. Tudo fica no localStorage, em chaves "app:".
+import { produtosIniciais, categoriasIniciais, contasIniciais, lojaInicial, pedidosExemplo, CUPOM } from './dados.js';
+import { embaralhar, confere } from './lib/senha.js';
+
+const VERSAO = 1;
+const DIA = 86400000;
+const CHAVES = ['produtos', 'categorias', 'contas', 'pedidos', 'movimentos', 'loja', 'carrinho', 'favoritos', 'vistos', 'cupom', 'sessao', 'sessaoDona', 'rascunho', 'dia'];
+export const S = {};
+
+const memoria = {}; // reserva, caso o navegador bloqueie o localStorage
+const ler = (k) => { try { return JSON.parse(localStorage.getItem('app:' + k)); } catch { return memoria[k] ?? null; } };
+export function salvar(...ks) {
+  for (const k of ks) {
+    try { localStorage.setItem('app:' + k, JSON.stringify(S[k])); } catch (e) {
+      memoria[k] = S[k];
+      if (e?.name === 'QuotaExceededError') throw new Error('Não há mais espaço no navegador. Use uma foto menor ou reinicie a demonstração.');
+    }
+  }
+}
+
+const agora = () => new Date().toISOString();
+const inicioDoDia = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const uid = () => Math.random().toString(36).slice(2, 9);
+export const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/* ---------- Início e reinício ---------- */
+export function carregar() {
+  if (ler('versao') !== VERSAO || !ler('produtos')) return semear();
+  for (const k of CHAVES) S[k] = ler(k);
+  renovarExemplos();
+}
+export function reiniciar() {
+  try { Object.keys(localStorage).filter((k) => k.startsWith('app:')).forEach((k) => localStorage.removeItem(k)); } catch { /* sem acesso */ }
+  semear();
+}
+function semear() {
+  const hoje = Date.now();
+  Object.assign(S, {
+    produtos: produtosIniciais(), categorias: structuredClone(categoriasIniciais),
+    contas: contasIniciais(embaralhar).map((c) => ({ ...c, criada: new Date(hoje + c.criada * DIA).toISOString() })),
+    pedidos: [], movimentos: [], loja: { ...lojaInicial }, carrinho: [], favoritos: [], vistos: [],
+    cupom: null, sessao: null, sessaoDona: null, rascunho: {}, dia: inicioDoDia().toISOString(),
+  });
+  pedidosExemplo.forEach((p, i) => S.pedidos.push(montarExemplo(p, i)));
+  S.pedidos.sort((a, b) => b.em.localeCompare(a.em));
+  // Os pedidos de exemplo já saíram do estoque inicial; só os não pagos ficam reservados.
+  S.pedidos.filter((p) => p.status === 'aguardando').forEach((p) => p.itens.forEach((i) => { acharVar(i.pid, i.vid).v.reservado += i.qtd; }));
+  const mov = (dias, tipo, pid, n, qtd, obs) => S.movimentos.push({ id: uid(), em: new Date(hoje - dias * DIA - 3600000).toISOString(), tipo, pid, vid: `${pid}-${n}`, qtd, obs, nome: produto(pid).nome, varNome: produto(pid).vars[n - 1].nome, exemplo: true });
+  mov(1, 'loja', 'gloss-beijo', 1, -2, ''); mov(2, 'entrada', 'scrunchie', 1, 20, 'Reposição'); mov(3, 'perda', 'esmalte-dupla', 1, -1, 'Frasco quebrado'); mov(5, 'entrada', 'batom-matte', 1, 12, 'Reposição');
+  salvar(...CHAVES);
+  try { localStorage.setItem('app:versao', JSON.stringify(VERSAO)); } catch { /* memória */ }
+}
+function montarExemplo([dias, cid, itens, ent, metodo, status, rastreio], i) {
+  const c = S.contas.find((x) => x.id === cid);
+  const base = Math.min(Date.now() - dias * DIA - (i + 1) * 60000, dias === 0 ? Date.now() - (4 - i) * 60000 : Infinity);
+  const itensP = itens.split('|').map((t) => { const [pid, n, q] = t.split(':'); const p = produto(pid); const v = p.vars[n - 1]; return { pid, vid: v.id, nome: p.nome, varNome: v.nome, preco: p.preco, foto: p.fotos[0], pos: p.pos, qtd: +q }; });
+  const e = opcoesEntrega(0).find((x) => x.id === ent);
+  const passos = ['aguardando', 'pago', 'separando', 'pronto', 'enviado', 'entregue'].filter((s) => !(ent === 'retirada' && s === 'enviado'));
+  const ate = status === 'cancelado' ? 1 : passos.indexOf(status) + 1;
+  const folga = status === 'entregue' ? Math.max(1, dias - 1) * DIA * 0.8 / 6 : 15000;
+  const hist = passos.slice(0, ate).map((s, k) => ({ status: s, em: new Date(base + k * folga * (k > 1 ? 1.2 : 0.05)).toISOString() }));
+  if (status === 'cancelado') hist.push({ status, em: new Date(base + 3600000).toISOString(), obs: 'Cancelado pela cliente' });
+  const p = {
+    cod: 'CHG-' + ['A7K2M', 'B4N9P', 'C3R8T', 'D6V2X', 'E9H4J', 'F2L7Q', 'G5S3W', 'H8Y6Z', 'J2A4C', 'K7D9E', 'L3F5G', 'M6H8K', 'N9J2L', 'P4M7R', 'Q8T3V', 'R5W6X'][i],
+    em: new Date(base).toISOString(), contaId: cid, cliente: { nome: c.nome, email: c.email, tel: c.tel },
+    endereco: ent === 'retirada' ? null : { ...(c.enderecos[0] || { cep: '14730-000', rua: 'Rua do Exemplo', num: '10', comp: '', bairro: 'Centro', cidade: 'Monte Azul Paulista', uf: 'SP' }) },
+    entrega: { id: e.id, nome: e.nome, preco: e.preco }, itens: itensP, cupom: null, desconto: 0,
+    pagamento: { metodo, status: status === 'aguardando' ? 'pendente' : status === 'cancelado' ? 'nao_pago' : 'aprovado' },
+    status, envio: { status: envioDe(status), rastreio: rastreio || '' }, historico: hist, exemplo: true, separados: [],
+  };
+  return p;
+}
+// Mantém o gráfico e as datas de exemplo sempre recentes, mesmo abrindo dias depois.
+function renovarExemplos() {
+  const dif = Math.round((inicioDoDia() - new Date(S.dia)) / DIA);
+  if (dif <= 0) return;
+  const anda = (iso) => new Date(new Date(iso).getTime() + dif * DIA).toISOString();
+  S.pedidos.filter((p) => p.exemplo).forEach((p) => { p.em = anda(p.em); p.historico.forEach((h) => { h.em = anda(h.em); }); });
+  S.movimentos.filter((m) => m.exemplo).forEach((m) => { m.em = anda(m.em); });
+  S.pedidos.sort((a, b) => b.em.localeCompare(a.em));
+  S.dia = inicioDoDia().toISOString();
+  salvar('pedidos', 'movimentos', 'dia');
+}
+
+/* ---------- Catálogo ---------- */
+export const produto = (id) => S.produtos.find((p) => p.id === id);
+export const categoria = (id) => S.categorias.find((c) => c.id === id);
+export const catsAtivas = () => S.categorias.filter((c) => c.ativo);
+export const noAr = (p) => !!p && p.ativo && !!categoria(p.cat)?.ativo;
+export const vitrine = () => S.produtos.filter(noAr);
+export const livre = (v) => Math.max(0, v.estoque - v.reservado);
+export const disponivel = (p) => p.vars.reduce((t, v) => t + livre(v), 0);
+export const precoPix = (c) => Math.round(c * (1 - S.loja.descPix / 100));
+export function acharVar(pid, vid) { const p = produto(pid); return { p, v: p?.vars.find((x) => x.id === vid || x.id === `${pid}-${vid}`) }; }
+
+export function buscar({ q = '', cat = '', faixa = '', oferta = '', estoque = '', ord = '' }) {
+  const termos = semAcento(q).split(/\s+/).filter(Boolean);
+  const [min, max] = faixa ? faixa.split('-').map(Number) : [0, 0];
+  const r = vitrine().filter((p) => {
+    if (cat && p.cat !== cat) return false;
+    if (oferta && !p.de) return false;
+    if (estoque && !disponivel(p)) return false;
+    if (faixa && (p.preco < min * 100 || (max && p.preco > max * 100))) return false;
+    const alvo = semAcento([p.nome, categoria(p.cat).nome, p.desc, ...p.vars.map((v) => v.nome)].join(' '));
+    return termos.every((t) => alvo.includes(t));
+  });
+  const nome = (p) => (termos.length && termos.every((t) => semAcento(p.nome).includes(t)) ? 0 : 1);
+  const ordens = {
+    menor: (a, b) => a.preco - b.preco, maior: (a, b) => b.preco - a.preco,
+    novos: (a, b) => b.novo - a.novo, nome: (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'),
+  };
+  return r.sort(ordens[ord] || ((a, b) => (!disponivel(a) - !disponivel(b)) || nome(a) - nome(b)));
+}
+export function marcarVisto(id) {
+  S.vistos = [id, ...S.vistos.filter((x) => x !== id)].slice(0, 10);
+  salvar('vistos');
+}
+
+/* ---------- Contas ---------- */
+export const cliente = () => S.contas.find((c) => c.id === S.sessao && c.perfil === 'CLIENTE') || null;
+export const dona = () => S.contas.find((c) => c.id === S.sessaoDona && c.perfil === 'ADMIN') || null;
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+export class ErroCampo extends Error { constructor(campo, msg) { super(msg); this.campo = campo; } }
+export function exigir(dados, regras) {
+  for (const [campo, msg, teste] of regras) {
+    const v = String(dados[campo] ?? '').trim();
+    if (!v || (teste && !teste(v))) throw new ErroCampo(campo, msg);
+  }
+}
+export const regraEmail = ['email', 'Digite um e-mail válido, como nome@exemplo.com.', emailOk];
+export const regraTel = ['tel', 'Digite o telefone com DDD, como (17) 90000-0000.', (v) => v.replace(/\D/g, '').length >= 10];
+
+export function entrar(email, senha, perfil) {
+  exigir({ email, senha }, [regraEmail, ['senha', 'Digite sua senha.']]);
+  const c = S.contas.find((x) => x.email === email.trim().toLowerCase());
+  if (!c) throw new ErroCampo('email', 'Não encontramos uma conta com este e-mail.');
+  if (!confere(senha, c.senha)) throw new ErroCampo('senha', 'Senha incorreta. Confira e tente de novo.');
+  if (perfil === 'ADMIN' && c.perfil !== 'ADMIN') throw new ErroCampo('email', 'Esta é uma conta de cliente e não abre o painel da loja.');
+  if (perfil === 'CLIENTE' && c.perfil === 'ADMIN') throw new ErroCampo('email', 'Esta é a conta da loja. Entre pelo Painel da dona.');
+  if (perfil === 'ADMIN') { S.sessaoDona = c.id; salvar('sessaoDona'); return c; }
+  S.sessao = c.id;
+  c.favoritos = [...new Set([...c.favoritos, ...S.favoritos])];
+  S.favoritos = []; S.rascunho = {};
+  salvar('sessao', 'contas', 'favoritos', 'rascunho');
+  return c;
+}
+export function criarConta(d) {
+  exigir(d, [['nome', 'Digite seu nome.'], regraEmail, regraTel, ['senha', 'A senha precisa ter pelo menos 6 caracteres.', (v) => v.length >= 6]]);
+  const email = d.email.trim().toLowerCase();
+  if (S.contas.some((c) => c.email === email)) throw new ErroCampo('email', 'Já existe uma conta com este e-mail. Tente entrar.');
+  S.contas.push({ id: 'c-' + uid(), perfil: 'CLIENTE', nome: d.nome.trim(), email, tel: d.tel.trim(), senha: embaralhar(d.senha), enderecos: [], favoritos: [], criada: agora() });
+  salvar('contas');
+  return entrar(email, d.senha, 'CLIENTE');
+}
+export function sair() { S.sessao = null; S.rascunho = {}; salvar('sessao', 'rascunho'); }
+export function sairDona() { S.sessaoDona = null; salvar('sessaoDona'); }
+export function atualizarDados(d) {
+  const c = cliente();
+  exigir(d, [['nome', 'Digite seu nome.'], regraEmail, regraTel]);
+  const email = d.email.trim().toLowerCase();
+  if (S.contas.some((x) => x.email === email && x.id !== c.id)) throw new ErroCampo('email', 'Este e-mail já está em outra conta.');
+  if (d.nova) {
+    if (!confere(d.atual || '', c.senha)) throw new ErroCampo('atual', 'A senha atual não confere.');
+    if (d.nova.length < 6) throw new ErroCampo('nova', 'A nova senha precisa ter pelo menos 6 caracteres.');
+    c.senha = embaralhar(d.nova);
+  }
+  Object.assign(c, { nome: d.nome.trim(), email, tel: d.tel.trim() });
+  salvar('contas');
+}
+export const regrasEndereco = [
+  ['cep', 'Digite o CEP com 8 números.', (v) => v.replace(/\D/g, '').length === 8], ['rua', 'Digite o nome da rua.'], ['num', 'Digite o número, ou S/N.'],
+  ['bairro', 'Digite o bairro.'], ['cidade', 'Digite a cidade.'], ['uf', 'Escolha o estado.'],
+];
+export function salvarEndereco(d, id) {
+  exigir(d, regrasEndereco);
+  const c = cliente();
+  const campos = Object.fromEntries(['apelido', 'cep', 'rua', 'num', 'comp', 'bairro', 'cidade', 'uf'].map((k) => [k, String(d[k] || '').trim()]));
+  campos.apelido ||= 'Endereço';
+  let e = c.enderecos.find((x) => x.id === id);
+  if (e) Object.assign(e, campos); else { e = { id: uid(), ...campos }; c.enderecos.push(e); }
+  if (d.principal || c.enderecos.length === 1) c.enderecos.forEach((x) => { x.principal = x === e; });
+  salvar('contas');
+  return e;
+}
+export function removerEndereco(id) {
+  const c = cliente();
+  c.enderecos = c.enderecos.filter((e) => e.id !== id);
+  if (c.enderecos.length && !c.enderecos.some((e) => e.principal)) c.enderecos[0].principal = true;
+  salvar('contas');
+}
+
+/* ---------- Favoritos ---------- */
+export const favoritos = () => cliente()?.favoritos || S.favoritos;
+export const ehFav = (id) => favoritos().includes(id);
+export function alternarFav(id) {
+  const c = cliente();
+  const nova = ehFav(id) ? favoritos().filter((x) => x !== id) : [id, ...favoritos()];
+  if (c) { c.favoritos = nova; salvar('contas'); } else { S.favoritos = nova; salvar('favoritos'); }
+  return nova.includes(id);
+}
+
+/* ---------- Carrinho (não reserva estoque) ---------- */
+export const qtdCarrinho = () => S.carrinho.reduce((t, i) => t + i.qtd, 0);
+export function adicionar(pid, vid, qtd = 1) {
+  const { p, v } = acharVar(pid, vid);
+  if (!noAr(p) || !v) throw new Error('Este produto não está mais à venda.');
+  const item = S.carrinho.find((i) => i.vid === v.id);
+  const total = (item?.qtd || 0) + qtd;
+  if (!livre(v)) throw new Error('Esta opção está esgotada.');
+  if (total > livre(v)) throw new Error(`Só temos ${livre(v)} ${livre(v) === 1 ? 'unidade' : 'unidades'}${item ? `, e ${item.qtd} já ${item.qtd === 1 ? 'está' : 'estão'} no carrinho` : ''}.`);
+  if (item) item.qtd = total; else S.carrinho.push({ pid, vid: v.id, qtd });
+  salvar('carrinho');
+}
+export function mudarQtd(vid, qtd) {
+  const i = S.carrinho.find((x) => x.vid === vid);
+  if (!i) return;
+  const { v } = acharVar(i.pid, vid);
+  if (qtd > i.qtd && qtd > (v ? livre(v) : 0)) throw new Error('Não temos mais unidades desta opção.');
+  if (qtd < 1) S.carrinho = S.carrinho.filter((x) => x !== i); else i.qtd = qtd;
+  salvar('carrinho');
+}
+export const tirar = (vid) => mudarQtd(vid, 0);
+export function linhas() {
+  return S.carrinho.map((i) => {
+    const { p, v } = acharVar(i.pid, i.vid);
+    let erro = '';
+    if (!noAr(p) || !v) erro = 'Este produto saiu da loja. Remova para continuar.';
+    else if (!livre(v)) erro = 'Esgotou. Remova para continuar.';
+    else if (livre(v) < i.qtd) erro = `Agora só ${livre(v) === 1 ? 'há 1 unidade' : `há ${livre(v)} unidades`}. Diminua a quantidade.`;
+    return { ...i, p, v, erro };
+  });
+}
+export function aplicarCupom(txt) {
+  if (String(txt).trim().toUpperCase() !== CUPOM.codigo) throw new ErroCampo('cupom', 'Este cupom não existe. Confira as letras.');
+  S.cupom = CUPOM.codigo; salvar('cupom');
+}
+export function tirarCupom() { S.cupom = null; salvar('cupom'); }
+export function resumo(entregaId) {
+  const ls = linhas().filter((l) => l.p && l.v);
+  const subtotal = ls.reduce((t, l) => t + l.p.preco * l.qtd, 0);
+  const desconto = S.cupom ? Math.round(subtotal * CUPOM.pct / 100) : 0;
+  const base = subtotal - desconto;
+  const e = entregaId ? opcoesEntrega(base).find((x) => x.id === entregaId) : null;
+  const frete = e ? e.preco : 0;
+  return { subtotal, desconto, base, frete, entrega: e, total: base + frete, falta: Math.max(0, S.loja.freteGratis - base) };
+}
+
+/* ---------- Entrega ---------- */
+const FERIADOS = ['1/1', '21/4', '1/5', '7/9', '12/10', '2/11', '15/11', '20/11', '25/12'];
+export function diasUteis(n, de = new Date()) {
+  const d = new Date(de);
+  while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6 && !FERIADOS.includes(`${d.getDate()}/${d.getMonth() + 1}`)) n--; }
+  return d;
+}
+export function opcoesEntrega(base) {
+  const gratis = base >= S.loja.freteGratis;
+  return [
+    { id: 'economica', nome: 'Entrega econômica', preco: gratis ? 0 : S.loja.freteEconomico, de: 5, ate: 8 },
+    { id: 'rapida', nome: 'Entrega rápida', preco: S.loja.freteRapido, de: 2, ate: 3 },
+    { id: 'retirada', nome: 'Retirar na loja', preco: 0, de: 1, ate: 1 },
+  ];
+}
+
+/* ---------- Pedidos ---------- */
+export const ST = {
+  aguardando: 'Aguardando pagamento', pago: 'Pago', separando: 'Separando', pronto: 'Pronto para envio',
+  enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado',
+};
+export const ST_PAG = { pendente: 'Pendente', recusado: 'Recusado', aprovado: 'Aprovado', nao_pago: 'Não foi pago', reembolsado: 'Reembolsado' };
+export const ST_ENV = { esperando: 'Ainda não começou', preparando: 'Em preparação', pronto: 'Embalado', enviado: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' };
+export const ehRetirada = (p) => p.entrega.id === 'retirada';
+export const nomeStatus = (p, s = p.status) => (ehRetirada(p) && s === 'pronto' ? 'Pronto para retirada' : ehRetirada(p) && s === 'entregue' ? 'Retirado' : ST[s]);
+function envioDe(s) { return { separando: 'preparando', pronto: 'pronto', enviado: 'enviado', entregue: 'entregue', cancelado: 'cancelado' }[s] || 'esperando'; }
+export const pedido = (cod) => S.pedidos.find((p) => p.cod === String(cod).trim().toUpperCase());
+export function totais(p, metodo = p.pagamento.metodo) {
+  const subtotal = p.itens.reduce((t, i) => t + i.preco * i.qtd, 0);
+  const base = subtotal - p.desconto;
+  const pct = p.pagamento.status === 'aprovado' || p.pagamento.status === 'reembolsado' ? (p.pagamento.descPix ?? S.loja.descPix) : S.loja.descPix;
+  const pix = metodo === 'pix' ? Math.round(base * pct / 100) : 0;
+  return { subtotal, desconto: p.desconto, pix, frete: p.entrega.preco, total: base - pix + p.entrega.preco };
+}
+function mudar(p, status, obs) {
+  p.status = status;
+  p.envio.status = envioDe(status);
+  p.historico.push({ status, em: agora(), ...(obs && { obs }) });
+}
+function codigo() {
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c;
+  do c = 'CHG-' + Array.from({ length: 5 }, () => L[Math.floor(Math.random() * L.length)]).join(''); while (pedido(c));
+  return c;
+}
+export function confirmarPedido({ contato, endereco, entregaId }) {
+  recarregar('produtos'); // pega o estoque mais novo, mesmo com outra aba aberta
+  const ls = linhas();
+  if (!ls.length) throw new Error('Seu carrinho está vazio.');
+  if (ls.some((l) => l.erro)) throw new Error('Algum item mudou de estoque. Confira o carrinho.');
+  const r = resumo(entregaId);
+  ls.forEach((l) => { l.v.reservado += l.qtd; });
+  const p = {
+    cod: codigo(), em: agora(), contaId: cliente()?.id || null, cliente: { ...contato },
+    endereco: entregaId === 'retirada' ? null : { ...endereco }, entrega: { id: r.entrega.id, nome: r.entrega.nome, preco: r.entrega.preco },
+    itens: ls.map((l) => ({ pid: l.pid, vid: l.vid, nome: l.p.nome, varNome: l.v.nome, preco: l.p.preco, foto: l.p.fotos[0], pos: l.p.pos, qtd: l.qtd })),
+    cupom: S.cupom, desconto: r.desconto, pagamento: { metodo: 'pix', status: 'pendente' }, status: 'aguardando',
+    envio: { status: 'esperando', rastreio: '' }, historico: [{ status: 'aguardando', em: agora() }], separados: [],
+  };
+  S.pedidos.unshift(p);
+  S.carrinho = []; S.cupom = null; S.rascunho = {};
+  salvar('produtos', 'pedidos', 'carrinho', 'cupom', 'rascunho');
+  return p;
+}
+function registrar(tipo, i, qtd, obs) {
+  S.movimentos.unshift({ id: uid(), em: agora(), tipo, pid: i.pid, vid: i.vid, nome: i.nome, varNome: i.varNome, qtd, obs });
+}
+export function pagar(cod, metodo, resultado) {
+  const p = pedido(cod);
+  if (p.status !== 'aguardando') throw new Error('Este pedido não está esperando pagamento.');
+  p.pagamento.metodo = metodo;
+  p.pagamento.status = resultado;
+  if (resultado === 'aprovado') {
+    p.pagamento.descPix = S.loja.descPix;
+    p.itens.forEach((i) => {
+      const { v } = acharVar(i.pid, i.vid);
+      if (v) { v.estoque -= i.qtd; v.reservado -= i.qtd; }
+      registrar('site', i, -i.qtd, `Pedido ${p.cod}`);
+    });
+    mudar(p, 'pago');
+  }
+  salvar('produtos', 'pedidos', 'movimentos');
+}
+export function cancelar(cod, { porCliente = false, devolver = true } = {}) {
+  const p = pedido(cod);
+  if (p.status === 'cancelado') return;
+  if (porCliente && p.status !== 'aguardando') throw new Error('Depois do pagamento, fale com a loja para cancelar.');
+  const pago = p.pagamento.status === 'aprovado';
+  p.itens.forEach((i) => {
+    const { v } = acharVar(i.pid, i.vid);
+    if (!pago) { if (v) v.reservado = Math.max(0, v.reservado - i.qtd); return; }
+    if (!devolver) return;
+    if (v) v.estoque += i.qtd;
+    registrar('devolucao', i, i.qtd, `Pedido ${p.cod}`);
+  });
+  p.pagamento.status = pago ? 'reembolsado' : 'nao_pago';
+  if (p.status !== 'entregue') mudar(p, 'cancelado', porCliente ? 'Cancelado pela cliente' : pago ? 'Cancelado e reembolsado pela loja' : 'Cancelado pela loja');
+  else p.historico.push({ status: 'entregue', em: agora(), obs: 'Valor reembolsado pela loja', extra: true });
+  salvar('produtos', 'pedidos', 'movimentos');
+}
+export function avancar(cod, rastreio) {
+  const p = pedido(cod);
+  const prox = { pago: 'separando', separando: 'pronto', pronto: ehRetirada(p) ? 'entregue' : 'enviado', enviado: 'entregue' }[p.status];
+  if (!prox) throw new Error('Este pedido não tem próximo passo.');
+  if (prox === 'enviado') {
+    if (String(rastreio || '').trim().length < 5) throw new ErroCampo('rastreio', 'Cole o código de rastreio antes de marcar como enviado.');
+    p.envio.rastreio = rastreio.trim().toUpperCase();
+  }
+  mudar(p, prox);
+  salvar('pedidos');
+  return p;
+}
+export function marcarSeparado(cod, vid) {
+  const p = pedido(cod);
+  p.separados = p.separados.includes(vid) ? p.separados.filter((x) => x !== vid) : [...p.separados, vid];
+  salvar('pedidos');
+}
+export function comprarDeNovo(cod) {
+  const fora = []; let ok = 0;
+  for (const i of pedido(cod).itens) {
+    const { p, v } = acharVar(i.pid, i.vid);
+    const ja = S.carrinho.find((x) => x.vid === i.vid)?.qtd || 0;
+    const q = noAr(p) && v ? Math.min(i.qtd, livre(v) - ja) : 0;
+    if (q > 0) { adicionar(i.pid, i.vid, q); ok += q; }
+    if (q < i.qtd) fora.push(i.nome);
+  }
+  return { ok, fora };
+}
+
+/* ---------- Estoque e cadastro (dona) ---------- */
+export function movimentar(pid, vid, tipo, qtd, obs) {
+  const n = Math.floor(Number(qtd));
+  if (!(n > 0)) throw new ErroCampo('qtd', 'Digite uma quantidade maior que zero.');
+  const { p, v } = acharVar(pid, vid);
+  if (!v) throw new ErroCampo('vid', 'Escolha uma opção do produto.');
+  if (tipo !== 'entrada' && n > livre(v)) throw new ErroCampo('qtd', `Só há ${livre(v)} livre${livre(v) === 1 ? '' : 's'} para dar baixa.${v.reservado ? ` Outras ${v.reservado} estão reservadas em pedidos.` : ''}`);
+  const sinal = tipo === 'entrada' ? n : -n;
+  v.estoque += sinal;
+  registrar(tipo, { pid, vid: v.id, nome: p.nome, varNome: v.nome }, sinal, String(obs || '').trim());
+  S.movimentos[0].valor = tipo === 'loja' ? n * p.preco : 0;
+  salvar('produtos', 'movimentos');
+}
+export const paraCentavos = (t) => { const n = Number(String(t).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
+export function salvarProduto(d, id) {
+  const ehPreco = (v) => paraCentavos(v) > 0;
+  exigir(d, [['nome', 'Dê um nome ao produto.'], ['cat', 'Escolha uma categoria.'], ['preco', 'Digite um preço, como 29,90.', ehPreco], ['desc', 'Escreva uma descrição curta.']]);
+  const preco = paraCentavos(d.preco);
+  const de = String(d.de || '').trim() ? paraCentavos(d.de) : null;
+  if (de !== null && !(de > preco)) throw new ErroCampo('de', 'O preço antigo precisa ser maior que o preço atual.');
+  const ops = d.vars.filter((v) => v.nome.trim());
+  if (!ops.length) throw new ErroCampo('vars', 'Cadastre pelo menos uma opção, como "Único".');
+  if (!d.foto) throw new ErroCampo('foto', 'Escolha uma foto.');
+  let p = id ? produto(id) : null;
+  const antes = structuredClone(S.produtos);
+  if (!p) {
+    p = { id: 'p-' + uid(), fotos: [], pos: '50% 50%', detalhes: [], ativo: true, novo: Math.max(...S.produtos.map((x) => x.novo), 0) + 1, vars: [] };
+    S.produtos.unshift(p);
+  }
+  if (p.fotos[0] !== d.foto) { p.fotos = [d.foto]; p.pos = '50% 50%'; }
+  Object.assign(p, { nome: d.nome.trim(), cat: d.cat, preco, de, desc: d.desc.trim(), tipo: (d.tipo || '').trim() || 'Opção', ativo: !!d.ativo });
+  p.detalhes = String(d.detalhes || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const novas = [];
+  p.vars = ops.map((o) => {
+    const velha = p.vars.find((v) => v.id === o.id);
+    if (velha) return { ...velha, nome: o.nome.trim() };
+    const v = { id: `${p.id}-${uid()}`, nome: o.nome.trim(), estoque: Math.max(0, Math.floor(+o.estoque || 0)), reservado: 0, cor: null };
+    novas.push(v); return v;
+  });
+  try { salvar('produtos'); } catch (e) { S.produtos = antes; salvar('produtos'); throw e; }
+  novas.filter((v) => v.estoque).forEach((v) => registrar('entrada', { pid: p.id, vid: v.id, nome: p.nome, varNome: v.nome }, v.estoque, 'Estoque inicial'));
+  salvar('movimentos');
+  return p;
+}
+export function ligarProduto(id) { const p = produto(id); p.ativo = !p.ativo; salvar('produtos'); return p; }
+export function salvarCategoria(d, id) {
+  exigir(d, [['nome', 'Dê um nome à categoria.']]);
+  const nome = d.nome.trim();
+  if (S.categorias.some((c) => c.id !== id && semAcento(c.nome) === semAcento(nome))) throw new ErroCampo('nome', 'Já existe uma categoria com este nome.');
+  if (!d.foto) throw new ErroCampo('foto', 'Escolha uma foto.');
+  const campos = { nome, cor: d.cor || 'rosa', foto: d.foto, ativo: !!d.ativo };
+  const antes = structuredClone(S.categorias);
+  const c = categoria(id);
+  if (c) { if (c.nome !== nome) delete c.curto; Object.assign(c, campos); } else S.categorias.push({ id: 'cat-' + uid(), ...campos });
+  try { salvar('categorias'); } catch (e) { S.categorias = antes; salvar('categorias'); throw e; }
+}
+export function ligarCategoria(id) { const c = categoria(id); c.ativo = !c.ativo; salvar('categorias'); return c; }
+export function salvarLoja(d) {
+  exigir(d, [['nome', 'Digite o nome da loja.'], regraTel, ['endereco', 'Digite o endereço.'], ['cidade', 'Digite a cidade.']]);
+  const novo = {};
+  for (const k of ['freteGratis', 'freteEconomico', 'freteRapido']) {
+    novo[k] = paraCentavos(d[k]);
+    if (String(d[k]).trim() === '' || !(novo[k] >= 0)) throw new ErroCampo(k, 'Digite um valor em reais, como 14,90.');
+  }
+  novo.descPix = Number(d.descPix);
+  if (!(novo.descPix >= 0 && novo.descPix <= 50) || d.descPix === '') throw new ErroCampo('descPix', 'Digite um número entre 0 e 50.');
+  novo.estoqueBaixo = Math.floor(Number(d.estoqueBaixo));
+  if (!(novo.estoqueBaixo >= 0)) throw new ErroCampo('estoqueBaixo', 'Digite um número, como 3.');
+  for (const k of ['nome', 'tel', 'instagram', 'endereco', 'cidade', 'horario', 'aviso']) novo[k] = String(d[k] || '').trim();
+  Object.assign(S.loja, novo);
+  salvar('loja');
+}
+
+/* ---------- Números do painel ---------- */
+const pagoEm = (p) => p.historico.find((h) => h.status === 'pago')?.em;
+export function vendasPorDia(n = 14) {
+  const hoje = inicioDoDia();
+  return Array.from({ length: n }, (_, i) => {
+    const ini = new Date(hoje); ini.setDate(ini.getDate() - (n - 1 - i));
+    const fim = new Date(ini); fim.setDate(fim.getDate() + 1);
+    const ps = S.pedidos.filter((p) => p.pagamento.status === 'aprovado' && pagoEm(p) && new Date(pagoEm(p)) >= ini && new Date(pagoEm(p)) < fim);
+    return { dia: ini, qtd: ps.length, total: ps.reduce((t, p) => t + totais(p).total, 0) };
+  });
+}
+export function estoqueBaixo() {
+  return S.produtos.filter((p) => p.ativo).flatMap((p) => p.vars.filter((v) => livre(v) <= S.loja.estoqueBaixo).map((v) => ({ p, v }))).sort((a, b) => livre(a.v) - livre(b.v));
+}
+export function clientes() {
+  const m = new Map();
+  S.contas.filter((c) => c.perfil === 'CLIENTE').forEach((c) => m.set(c.email, { nome: c.nome, email: c.email, tel: c.tel, conta: true, pedidos: [] }));
+  S.pedidos.forEach((p) => {
+    const chave = p.contaId ? S.contas.find((c) => c.id === p.contaId)?.email || p.cliente.email : p.cliente.email;
+    if (!m.has(chave)) m.set(chave, { ...p.cliente, conta: false, pedidos: [] });
+    m.get(chave).pedidos.push(p);
+  });
+  return [...m.values()].map((c) => ({ ...c, gasto: c.pedidos.filter((p) => p.pagamento.status === 'aprovado').reduce((t, p) => t + totais(p).total, 0) }))
+    .sort((a, b) => b.gasto - a.gasto || a.nome.localeCompare(b.nome));
+}
+
+/* ---------- Outra aba mudou algo ---------- */
+export function recarregar(...ks) { for (const k of ks.length ? ks : CHAVES) { const v = ler(k); if (v !== null || ['sessao', 'sessaoDona', 'cupom'].includes(k)) S[k] = v; } }
