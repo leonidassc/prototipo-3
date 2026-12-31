@@ -1,6 +1,7 @@
 @font-face { font-family: 'Onest Variable'; font-weight: 100 900; font-display: swap; src: url('@fontsource-variable/onest/files/onest-latin-wght-normal.woff2') format('woff2'); }
 :root {
   --rosa: #f0288c; --rosa-forte: #db1478; --rosa-tinta: #b90d62; --rosa-claro: #fff0f7;
+  --acao: #db1478; --acao-2: #c20f69;
   --azul: #5bc4f0; --azul-tinta: #0b668f; --azul-claro: #eaf7fd;
   --roxo: #5b3f8c; --roxo-claro: #f3eff9;
   --texto: #221d2b; --texto-2: #625c6e; --linha: #e7e5ec; --linha-forte: #8f899b;

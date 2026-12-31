@@ -3,6 +3,7 @@ import { h, ico, c, cx, $, $$, acoes, formularios, nav, foto, reais, btn, toast,
 import * as L from './loja.js';
 import * as Loja from './paginas/loja.js';
 import * as Check from './paginas/checkout.js';
+import * as Reels from './paginas/reels.js';
 import * as Conta from './paginas/conta.js';
 import * as Dona from './paginas/dona.js';
 import m from './estilos/moldura.module.css';
@@ -14,14 +15,14 @@ L.carregar();
 
 /* ---------- Rotas ---------- */
 const ROTAS = [
-  [/^\/$/, Loja.inicio], [/^\/buscar$/, Loja.catalogo], [/^\/descobrir$/, Loja.descobrir], [/^\/produto\/(?<id>[\w-]+)$/, Loja.produto],
+  [/^\/$/, Loja.inicio], [/^\/buscar$/, Loja.catalogo], [/^\/descobrir$/, Loja.descobrir], [/^\/reels(?:\/(?<id>[\w-]+))?$/, Reels.reels], [/^\/produto\/(?<id>[\w-]+)$/, Loja.produto],
   [/^\/favoritos$/, Loja.favoritos], [/^\/carrinho$/, Loja.carrinho],
   [/^\/checkout\/(?<passo>\w+)$/, Check.etapa], [/^\/pagar\/(?<cod>[\w-]+)$/, Check.pagamento], [/^\/confirmado\/(?<cod>[\w-]+)$/, Check.confirmado],
   [/^\/perfil$/, Conta.perfil], [/^\/entrar$/, Conta.entrar], [/^\/criar-conta$/, Conta.criar], [/^\/pedidos$/, Conta.pedidos], [/^\/pedido\/(?<cod>[\w-]+)$/, Conta.pedido],
   [/^\/enderecos$/, Conta.enderecos], [/^\/dados$/, Conta.dados], [/^\/acompanhar(?:\/(?<cod>[^/]+))?$/, Conta.acompanhar],
   [/^\/trocas$/, Conta.trocas], [/^\/privacidade$/, Conta.privacidade], [/^\/contato$/, Conta.contato],
-  [/^\/dona$/, Dona.inicio, 1], [/^\/dona\/pedidos$/, Dona.pedidos, 1], [/^\/dona\/pedido\/(?<cod>[\w-]+)$/, Dona.pedido, 1], [/^\/dona\/produtos$/, Dona.produtos, 1],
-  [/^\/dona\/categorias$/, Dona.categorias, 1], [/^\/dona\/estoque$/, Dona.estoque, 1], [/^\/dona\/clientes$/, Dona.clientes, 1], [/^\/dona\/loja$/, Dona.dadosLoja, 1],
+  [/^\/dona$/, Dona.inicio, 1], [/^\/dona\/numeros$/, Dona.numeros, 1], [/^\/dona\/promocoes$/, Dona.promocoes, 1], [/^\/dona\/pedidos$/, Dona.pedidos, 1], [/^\/dona\/pedido\/(?<cod>[\w-]+)$/, Dona.pedido, 1], [/^\/dona\/produtos$/, Dona.produtos, 1],
+  [/^\/dona\/categorias$/, Dona.categorias, 1], [/^\/dona\/categoria\/(?<id>[\w-]+)$/, Dona.categoria, 1], [/^\/dona\/reels$/, Dona.reels, 1], [/^\/dona\/estoque$/, Dona.estoque, 1], [/^\/dona\/balcao$/, Dona.balcao, 1], [/^\/dona\/clientes$/, Dona.clientes, 1], [/^\/dona\/loja$/, Dona.dadosLoja, 1],
 ];
 function lerUrl(hash = location.hash) {
   const [cam, qs = ''] = (hash.replace(/^#/, '') || '/').split('?');
@@ -42,40 +43,42 @@ const rodape = () => h`<footer class="${m.rodape}"><div><nav aria-label="Ajuda">
   <p>${S.loja.nome} ${S.loja.endereco}, ${S.loja.cidade}</p><p><b>Protótipo: nenhuma compra é real</b></p><button type="button" class="${c.link}" data-a="reiniciar">Reiniciar demonstração</button></div></footer>`;
 const itemBarra = (href, i, t, on, extra) => h`<a href="${href}" ${on ? h`aria-current="page"` : ''}><span>${ico(i)}${extra}</span>${t}</a>`;
 
+const voltarPc = () => h`<button type="button" class="${m.voltarPc}" data-a="voltar">${ico('voltar')}Voltar</button>`;
+
 function molduraLoja(t, q) {
   const aba = t.aba;
   return h`<a class="pular" href="#conteudo" data-pular>Pular para o conteúdo</a>
   <header class="${cx(m.topo, m['topo-' + (t.topo || 'titulo')])}">
     ${S.loja.aviso ? h`<p class="${m.avisoTopo}">${S.loja.aviso}</p>` : ''}
     <div class="${m.linhaTopo}">
-      ${['voltar', 'checkout'].includes(t.topo) ? h`<button type="button" class="${cx(c.redondo, m.voltar)}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button>` : ''}
+      ${t.topo === 'inicio' ? '' : h`<button type="button" class="${cx(c.redondo, m.voltar)}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button>`}
       <a href="#/" class="${m.marca}" aria-label="${S.loja.nome}, ir para o início"><img src="./logo.png" alt="" width="48" height="48"><b>${S.loja.nome}</b></a>
       <p class="${m.tituloCel}" aria-hidden="true">${t.titulo}</p>
       ${t.topo === 'checkout' ? h`<p class="${m.seguro}">${ico('escudo')}Compra simulada</p>` : h`${campoBusca(q.q)}
       <nav class="${m.atalhos}" aria-label="Sua conta">${itemBarra('#/perfil', 'perfil', L.cliente() ? L.cliente().nome.split(' ')[0] : 'Entrar', aba === 'perfil')}${itemBarra('#/favoritos', 'coracao', 'Favoritos', aba === 'favoritos', selo(L.favoritos().length, 'fav'))}${itemBarra('#/carrinho', 'carrinho', 'Carrinho', aba === 'carrinho', selo(L.qtdCarrinho(), 'carrinho'))}</nav>`}
     </div>
-    ${t.topo === 'checkout' ? '' : h`<nav class="${m.cats}" aria-label="Seções da loja"><a href="#/descobrir" ${aba === 'descobrir' ? h`aria-current="page"` : ''}>Descobrir</a>${L.catsAtivas().map((k) => h`<a href="#/buscar?cat=${k.id}" class="${corCat(k.id)}" ${q.cat === k.id ? h`aria-current="page"` : ''}>${k.nome}</a>`)}<a href="#/buscar?oferta=1" ${q.oferta && !q.cat ? h`aria-current="page"` : ''}>Ofertas</a></nav>`}
+    ${t.topo === 'checkout' ? '' : h`<nav class="${m.cats}" aria-label="Seções da loja"><a href="#/descobrir" ${aba === 'descobrir' ? h`aria-current="page"` : ''}>Descobrir</a>${L.reelsNoAr().length ? h`<a href="#/reels" ${aba === 'reels' ? h`aria-current="page"` : ''}>Reels</a>` : ''}${L.catsAtivas().map((k) => h`<a href="#/buscar?cat=${k.id}" class="${corCat(k.id)}" ${q.cat === k.id ? h`aria-current="page"` : ''}>${k.nome}</a>`)}<a href="#/buscar?oferta=1" ${q.oferta && !q.cat ? h`aria-current="page"` : ''}>Ofertas</a></nav>`}
   </header>
-  <main id="conteudo" class="${cx(m.principal, t.semRodape && m.cheio)}" tabindex="-1">${t.html}</main>
+  <main id="conteudo" class="${cx(m.principal, t.semRodape && m.cheio)}" tabindex="-1">${['inicio', 'nenhum'].includes(t.topo) ? '' : voltarPc()}${t.html}</main>
   ${t.semRodape ? '' : rodape()}
   ${t.layout === 'checkout' ? '' : h`<nav class="${m.barra}" aria-label="Menu principal">${itemBarra('#/', 'inicio', 'Início', aba === 'inicio')}${itemBarra('#/buscar', 'busca', 'Buscar', aba === 'buscar')}${itemBarra('#/favoritos', 'coracao', 'Favoritos', aba === 'favoritos', selo(L.favoritos().length, 'fav'))}${itemBarra('#/carrinho', 'carrinho', 'Carrinho', aba === 'carrinho', selo(L.qtdCarrinho(), 'carrinho'))}${itemBarra('#/perfil', 'perfil', 'Perfil', aba === 'perfil')}</nav>`}`;
 }
 function molduraDona(t) {
+  const casa = t.aba === 'inicio';
   const n = S.pedidos.filter((p) => ['pago', 'separando'].includes(p.status)).length;
-  const it = [['', 'inicio', 'Início', 'inicio'], ['/pedidos', 'caixa', 'Pedidos', 'pedidos'], ['/produtos', 'etiqueta', 'Produtos', 'produtos'], ['/estoque', 'estoque', 'Estoque', 'estoque']];
-  const link = ([u, i, r, a]) => itemBarra('#/dona' + u, i, r, t.aba === a, a === 'pedidos' ? selo(n, 'dona') : '');
+  const it = [['', 'inicio', 'Início', 'inicio'], ['/pedidos', 'pedidos', 'Pedidos', 'pedidos'], ['/numeros', 'numeros', 'Números', 'numeros'], ['/produtos', 'caixa', 'Produtos', 'produtos']];
+  const link = ([u, i, r, a], cel) => itemBarra('#/dona' + u, i, r, t.aba === a || (cel === true && a === 'produtos' && t.aba === 'estoque'), a === 'pedidos' ? selo(n, 'dona') : '');
   return h`<a class="pular" href="#conteudo" data-pular>Pular para o conteúdo</a><div class="${m.dona}">
-    <aside class="${m.menuDona}"><a href="#/dona" class="${m.marca}"><img src="./logo.png" alt="" width="48" height="48"><b>Minha loja</b></a><nav aria-label="Painel da dona">${it.map(link)}${link(['/clientes', 'gente', 'Clientes', 'clientes'])}${link(['/loja', 'loja', 'Dados da loja', 'loja'])}</nav><div>${itemBarra('#/', 'olho', 'Ver a loja')}<button type="button" data-a="sairDona"><span>${ico('sair')}</span>Sair</button></div></aside>
-    <div class="${m.corpoDona}"><header class="${m.topoDona}"><img src="./logo.png" alt="" width="36" height="36"><p>Painel da dona</p><a href="#/">Ver a loja</a></header><main id="conteudo" tabindex="-1">${t.html}</main>
+    <aside class="${m.menuDona}"><a href="#/dona" class="${m.marca}"><img src="./logo.png" alt="" width="48" height="48"><b>Minha loja</b></a><nav aria-label="Painel da dona">${it.slice(0, 2).map((x) => link(x))}${link(['/balcao', 'carrinho', 'Venda no balcão', 'balcao'])}${it.slice(2).map((x) => link(x))}${link(['/estoque', 'estoque', 'Estoque', 'estoque'])}${link(['/promocoes', 'etiqueta', 'Promoções e frete', 'promocoes'])}${link(['/reels', 'video', 'Reels', 'reels'])}${link(['/clientes', 'gente', 'Clientes', 'clientes'])}${link(['/loja', 'loja', 'Dados da loja', 'loja'])}</nav><div>${itemBarra('#/', 'olho', 'Ver a loja')}<button type="button" data-a="sairDona"><span>${ico('sair')}</span>Sair</button></div></aside>
+    <div class="${m.corpoDona}"><header class="${m.topoDona}">${casa ? h`<img src="./logo.png" alt="" width="40" height="40"><p>Painel da dona</p>` : h`<button type="button" class="${c.redondo}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button><p aria-hidden="true">${t.titulo}</p>`}<a href="#/">Ver a loja</a></header><main id="conteudo" tabindex="-1">${casa ? '' : voltarPc()}${t.html}</main>
     <footer class="${m.rodapeDona}"><b>Protótipo: nenhuma compra é real</b><button type="button" class="${c.link}" data-a="reiniciar">Reiniciar demonstração</button></footer></div>
-    <nav class="${cx(m.barra, m.barraDona)}" aria-label="Menu do painel">${it.map(link)}<button type="button" data-a="maisDona" ${['clientes', 'loja'].includes(t.aba) ? h`aria-current="page"` : ''}><span>${ico('grade')}</span>Mais</button></nav></div>`;
+    <nav class="${cx(m.barra, m.barraDona)}" aria-label="Menu do painel">${it.map((x) => link(x, true))}<button type="button" data-a="maisDona" ${['balcao', 'clientes', 'loja', 'promocoes', 'reels'].includes(t.aba) ? h`aria-current="page"` : ''}><span>${ico('grade')}</span>Mais</button></nav></div>`;
 }
 
 /* ---------- Desenho ---------- */
 let fundo = null;       // endereço que está atrás do painel de produto
 let ultimo = null;      // último endereço desenhado
 let porClique = false;  // navegação nova (vai ao topo) ou voltar do navegador (mantém a rolagem)
-let passos = 0;
 const rolagem = {};
 
 function desenhar({ manter } = {}) {
@@ -84,7 +87,7 @@ function desenhar({ manter } = {}) {
   const tinhaPainel = fecharProduto();
   const t = resolver(u);
   if (t.desvio) return void ir(t.desvio, true);
-  nav.tela = { nome: t.nome, cam: u.cam, q: u.q, voltar: t.voltar };
+  nav.tela = { nome: t.nome, cam: u.cam, q: u.q, voltar: t.voltar, pai: t.pai || (t.layout === 'dona' ? '#/dona' : '#/') };
   const aqui = location.hash || '#/';
   const mesmo = manter || (tinhaPainel && fundo === aqui);
   pintar(t, u, mesmo);
@@ -93,14 +96,15 @@ function desenhar({ manter } = {}) {
 }
 function pintar(t, u, mesmo) {
   const y = scrollY; const foco = document.activeElement?.dataset?.k; const sel = foco && document.activeElement.selectionStart;
-  const lados = mesmo ? $$('[data-feed], .' + c.trilho, app).map((x) => [x.scrollLeft, x.scrollTop]) : [];
+  const lados = mesmo ? $$('[data-feed], [data-rola], .' + c.trilho, app).map((x) => [x.scrollLeft, x.scrollTop]) : [];
   document.title = `${t.titulo} | ${S.loja.nome}`;
-  document.body.dataset.tela = t.layout || 'loja';
+  document.body.dataset.tela = t.layout || 'loja'; document.body.dataset.aba = t.aba || '';
   app.innerHTML = t.layout === 'dona' ? molduraDona(t) : molduraLoja(t.layout === 'login' ? { ...t, topo: 'voltar', voltar: '#/' } : t, u.q);
   $$('nav [aria-current=true]', app).forEach((x) => { const n = x.parentElement; if (n.scrollWidth > n.clientWidth) n.scrollLeft = x.offsetLeft - n.offsetLeft - 60; });
-  if (!mesmo) return;
-  $$('[data-feed], .' + c.trilho, app).forEach((x, i) => { if (lados[i]) [x.scrollLeft, x.scrollTop] = lados[i]; });
-  scrollTo(0, y); voltarFoco(foco, sel);
+  if (!mesmo) { t.depois?.(); t.sempre?.(); return; }
+  $$('[data-feed], [data-rola], .' + c.trilho, app).forEach((x, i) => { if (lados[i]) [x.scrollLeft, x.scrollTop] = lados[i]; });
+  const qd = $('[data-quadro]'); if (qd) Dona.rolouQuadro(qd);
+  scrollTo(0, y); voltarFoco(foco, sel); t.sempre?.();
 }
 function voltarFoco(k, sel, raiz = document) {
   if (!k) return; const el = $(`[data-k="${CSS.escape(k)}"]`, raiz); if (!el) return;
@@ -118,7 +122,7 @@ function painelProduto(u, manter) {
     d = document.createElement('dialog'); d.id = 'produto'; d.className = cx(c.painel, c.painelProduto); d.setAttribute('aria-label', 'Produto');
     d.addEventListener('cancel', (e) => { e.preventDefault(); voltar(); });
     d.addEventListener('click', (e) => { if (e.target === d) voltar(); });
-    document.body.append(d); d.showModal();
+    document.body.append(d); d.showModal(); Reels.pausarTudo();
   }
   d.innerHTML = h`<button type="button" class="${cx(c.redondo, c.fecharP)}" data-a="voltar" aria-label="Fechar produto" autofocus>${ico('fechar')}</button><div data-corpo class="${c.corpoProduto}">${Loja.conteudoProduto(p, true)}</div>`;
   document.title = `${p.nome} | ${S.loja.nome}`;
@@ -127,22 +131,47 @@ function painelProduto(u, manter) {
 }
 function fecharProduto() { const d = $('#produto'); if (!d) return false; d.close(); d.remove(); return true; }
 
+/* ---------- Voltar ----------
+   O site guarda por onde a pessoa passou (pilha) e em que ponto ela está (pos).
+   Assim o botão nunca sai do site, não entra em círculo e pula telas que já não servem, como o login. */
+const DE_PASSAGEM = /^#\/(checkout|pagar|confirmado|entrar|criar-conta)/;
+const atual = () => location.hash || '#/';
+let pilha = []; let pos = 0; let ignora = false;
+try { pilha = JSON.parse(sessionStorage.getItem('app:pilha')) || []; } catch { /* sem acesso */ }
+if (Number.isInteger(history.state?.i)) pos = history.state.i; else pilha = [];
+function anotar() { pilha[pos] = atual(); try { sessionStorage.setItem('app:pilha', JSON.stringify(pilha)); } catch { /* sem acesso */ } }
+function porEndereco(hash, trocar) {
+  if (trocar) history.replaceState({ i: pos }, '', hash); else { pos++; pilha.length = pos; history.pushState({ i: pos }, '', hash); }
+  anotar();
+}
+const trocarUrl = (hash) => { porEndereco(hash, true); fundo = ultimo = anterior = atual(); };
 function ir(hash, trocar) {
-  if (location.hash === hash || (hash === '#/' && !location.hash)) return desenhar();
-  porClique = true; fecharPainel();
-  if (trocar) { history.replaceState(null, '', hash); mudou(); } else { passos++; location.hash = hash; }
+  if (atual() === hash) return desenhar();
+  porClique = true; porEndereco(hash, trocar); mudou();
 }
 function voltar() {
-  const destino = nav.tela?.voltar;
-  if ($('#produto')) return passos > 0 ? history.back() : ir(fundo && !fundo.startsWith('#/produto') ? fundo : '#/', true);
-  if (destino) return ir(destino);
-  return passos > 0 ? history.back() : ir('#/');
+  if ($('#produto')) return pos > 0 && pilha[pos - 1] ? history.back() : ir(fundo && !fundo.startsWith('#/produto') ? fundo : '#/', true);
+  const { voltar: destino, pai } = nav.tela;
+  if (destino) return pilha[pos - 1] === destino ? history.back() : ir(destino, true);
+  const aqui = atual(); const passagem = DE_PASSAGEM.test(aqui);
+  for (let k = pos - 1; k >= 0; k--) if (pilha[k] && pilha[k] !== aqui && (passagem || !DE_PASSAGEM.test(pilha[k]))) return history.go(k - pos);
+  return ir(pai, true);
+}
+function chegou(e) { // voltar ou avançar do navegador, ou endereço digitado
+  if (ignora) { ignora = false; return; }
+  const i = history.state?.i;
+  if (Number.isInteger(i)) {
+    if (i === pos && anterior === atual()) return;
+    if (i < pos && e.type === 'popstate' && $('#painel')) { ignora = true; fecharPainel(); return history.go(pos - i); } // o voltar do celular só fecha o painel
+    pos = i; anotar();
+  } else { pos++; pilha.length = pos; history.replaceState({ i: pos }, ''); anotar(); }
+  mudou();
 }
 function selos() {
   const n = { fav: L.favoritos().length, carrinho: L.qtdCarrinho() };
   $$('[data-selo]').forEach((x) => { const v = n[x.dataset.selo]; if (v == null) return; x.textContent = v; x.hidden = !v; });
 }
-Object.assign(nav, { ir, voltar, selos, atualizar: (zera) => desenhar({ manter: !zera }) });
+Object.assign(nav, { ir, voltar, trocarUrl, selos, atualizar: (zera) => desenhar({ manter: !zera }) });
 
 let anterior = location.hash || '#/';
 function mudou() {
@@ -153,8 +182,10 @@ function mudou() {
 }
 history.scrollRestoration = 'manual';
 addEventListener('scroll', () => { if (!$('#produto') && anterior === (location.hash || '#/')) rolagem[anterior] = scrollY; }, { passive: true });
-addEventListener('hashchange', mudou);
-addEventListener('popstate', () => { if (!porClique) passos = Math.max(0, passos - 1); });
+// link para a tela em que já estamos: o endereço não muda, então só fecha o painel
+document.addEventListener('click', (e) => { if (e.target.closest?.('#painel a[href]')?.getAttribute('href') === atual()) fecharPainel(); });
+addEventListener('popstate', chegou);
+addEventListener('hashchange', chegou);
 grande.addEventListener('change', () => { fecharProduto(); desenhar(); });
 addEventListener('storage', (e) => { // outra aba mudou: loja e painel da dona ficam iguais
   if (e.key && !e.key.startsWith('app:')) return;
@@ -162,6 +193,14 @@ addEventListener('storage', (e) => { // outra aba mudou: loja e painel da dona f
   if ($('#painel') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'radio') { selos(); return; }
   desenhar({ manter: true });
 });
+
+/* ---------- Quadro de pedidos: arrastar no computador ---------- */
+let pego = null; const marcaCol = (x) => $$('[data-col]').forEach((k) => k.toggleAttribute('data-alvo', k === x));
+document.addEventListener('dragstart', (e) => { const k = e.target.closest?.('[data-pega]'); if (!k) return; pego = k.dataset.pega; e.dataTransfer.setData('text/plain', pego); e.dataTransfer.effectAllowed = 'move'; k.setAttribute('data-levando', ''); });
+document.addEventListener('dragover', (e) => { const k = pego && e.target.closest?.('[data-col]'); if (k) { e.preventDefault(); marcaCol(k); } });
+document.addEventListener('dragend', () => { pego = null; marcaCol(null); $$('[data-levando]').forEach((x) => x.removeAttribute('data-levando')); });
+document.addEventListener('drop', async (e) => { const k = pego && e.target.closest?.('[data-col]'); if (!k) return; e.preventDefault(); const cod = pego; pego = null; marcaCol(null); try { await Dona.soltou(cod, k.dataset.col); } catch (x) { toast(x.message, { ruim: true }); } });
+let tQuadro; document.addEventListener('scroll', (e) => { if (e.target.dataset && 'quadro' in e.target.dataset) { clearTimeout(tQuadro); const q = e.target; tQuadro = setTimeout(() => Dona.rolouQuadro(q), 90); } }, true);
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click', async (e) => {
@@ -176,18 +215,21 @@ document.addEventListener('click', async (e) => {
   if (!el) { if (!e.target.closest('[data-f=busca]')) fecharSugestoes(); return; }
   try { await acoes[el.dataset.a]?.(el, e); } catch (x) { toast(x.message, { ruim: true }); }
 });
-document.addEventListener('submit', (e) => {
+document.addEventListener('toggle', (e) => { if (e.target.dataset?.grupo) Dona.abriuGrupo(e.target); }, true);
+document.addEventListener('submit', async (e) => {
   const f = e.target; e.preventDefault();
   const d = Object.fromEntries(new FormData(f));
-  try { mostrarErro(f); formularios[f.dataset.f]?.(d, f); } catch (x) { if (!(x instanceof L.ErroCampo)) console.warn(x); mostrarErro(f, x); }
+  try { mostrarErro(f); await formularios[f.dataset.f]?.(d, f); } catch (x) { if (!(x instanceof L.ErroCampo)) console.warn(x); mostrarErro(f, x); }
 });
 document.addEventListener('change', (e) => {
   const t = e.target; const d = t.dataset;
-  if (d.opcao) { Loja.escolher(d.opcao, t.value); desenhar({ manter: true }); }
+  if ('pct' in d) Dona.mexeuPromo(t);
+  else if (d.opcao) { Loja.escolher(d.opcao, t.value); desenhar({ manter: true }); }
   else if (d.metodo) Check.trocarMetodo(d.metodo, t.value);
   else if ('ordem' in d) ir(Loja.url(nav.tela.q, { ord: t.value }), true);
   else if (d.separar) { L.marcarSeparado(d.separar, t.value); desenhar({ manter: true }); }
   else if ('arquivo' in d) Dona.receberArquivo(t);
+  else if ('videoArq' in d) Dona.receberVideo(t);
   else if (t.form?.id === 'filtros-lado') t.form.requestSubmit();
 });
 const mascaras = {
@@ -202,10 +244,11 @@ document.addEventListener('input', (e) => {
     t.value = mascaras[t.dataset.mascara](t.value.replace(/\D/g, ''));
     if (t.dataset.mascara === 'cep' && t.value.startsWith('14730')) { const cid = $('[name=cidade]', t.form); if (cid && !cid.value) cid.value = 'Monte Azul Paulista'; }
   }
+  if (t.id === 'f-pct') Dona.mexeuPromo(t);
   if ('busca' in t.dataset) {
-    if (nav.tela.cam === '/buscar') { nav.tela.q = { ...nav.tela.q, q: t.value.trim() }; history.replaceState(null, '', Loja.url(nav.tela.q)); fundo = ultimo = anterior = location.hash; Loja.soResultados(nav.tela.q); } else sugerir(t);
+    if (nav.tela.cam === '/buscar') { nav.tela.q = { ...nav.tela.q, q: t.value.trim() }; trocarUrl(Loja.url(nav.tela.q)); Loja.soResultados(nav.tela.q); } else sugerir(t);
   }
-  if ('buscaDona' in t.dataset) { clearTimeout(espera); espera = setTimeout(() => { const q = new URLSearchParams(Object.entries({ ...nav.tela.q, q: t.value }).filter(([, v]) => v)); history.replaceState(null, '', `#${nav.tela.cam}${String(q) ? '?' + q : ''}`); fundo = ultimo = anterior = location.hash; desenhar({ manter: true }); }, 180); }
+  if ('buscaDona' in t.dataset) { clearTimeout(espera); espera = setTimeout(() => { const q = new URLSearchParams(Object.entries({ ...nav.tela.q, q: t.value }).filter(([, v]) => v)); trocarUrl(`#${nav.tela.cam}${String(q) ? '?' + q : ''}`); desenhar({ manter: true }); }, 180); }
 });
 function sugerir(t) {
   const cx2 = $('[data-sugestoes]', t.form); const q = t.value.trim();
@@ -228,6 +271,7 @@ formularios.busca = (d) => { document.activeElement?.blur(); if (nav.tela.cam !=
 acoes.voltar = voltar;
 acoes.reiniciar = async () => {
   if (!(await confirmar('Reiniciar demonstração?', 'Apaga contas, pedidos e mudanças feitas neste navegador e volta tudo ao começo.', 'Reiniciar', { perigo: true }))) return;
-  L.reiniciar(); fundo = null; ir('#/', true); toast('Demonstração reiniciada');
+  L.reiniciar(); fundo = null; ultimo = null; ir('#/', true); toast('Demonstração reiniciada');
 };
+history.replaceState({ i: pos }, ''); anotar();
 mudou();

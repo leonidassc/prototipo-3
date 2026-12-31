@@ -18,6 +18,7 @@ export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 /* Fotos: um nome da pasta /fotos ou uma imagem enviada pela dona */
 export const src = (f, peq) => (String(f).startsWith('data:') ? f : `./fotos/${f}${peq && !/-2$/.test(f) ? '-p' : ''}.webp`);
+export const dia = (iso) => data(iso + 'T12:00', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/ de /g, ' ').replace('.', '');
 export const foto = (f, { alt = '', pos, peq = true, cls = '', cedo } = {}) =>
   h`<img class="${cls}" src="${src(f, peq)}" alt="${alt}" ${pos ? h`style="object-position:${pos}"` : ''} ${cedo ? '' : h`loading="lazy"`} decoding="async">`;
 

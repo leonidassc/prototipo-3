@@ -111,7 +111,7 @@ export function confirmado({ cod }) {
   const p = L.pedido(cod);
   if (!p) return { desvio: '#/acompanhar' };
   const pago = p.pagamento.status === 'aprovado';
-  return { titulo: 'Pedido confirmado', topo: 'titulo', html: h`<div class="${s.festa}"><i class="${pago ? '' : s.espera}">${ico(pago ? 'ok' : 'relogio')}</i><h1>${pago ? 'Pedido confirmado!' : 'Pedido feito, falta pagar'}</h1>
+  return { titulo: 'Pedido confirmado', topo: 'titulo', voltar: '#/', html: h`<div class="${s.festa}"><i class="${pago ? '' : s.espera}">${ico(pago ? 'ok' : 'relogio')}</i><h1>${pago ? 'Pedido confirmado!' : 'Pedido feito, falta pagar'}</h1>
     <p>${pago ? 'A loja já recebeu e vai começar a separar.' : 'Os produtos estão reservados. Pague quando quiser pelo botão abaixo.'}</p>
     <div class="${s.codigo}"><span>Guarde este código para acompanhar</span><b>${p.cod}</b>${btn('Copiar código', { a: 'copiar', d: { t: p.cod }, tipo: 'claro', icone: 'copiar' })}</div>
     <div class="${s.festaBtns}">${pago ? '' : btn('Pagar agora', { href: '#/pagar/' + p.cod })}${btn('Acompanhar pedido', { href: '#/acompanhar/' + p.cod, tipo: pago ? '' : 'claro' })}${btn('Continuar comprando', { href: '#/', tipo: 'claro' })}</div></div>` };

@@ -12,13 +12,13 @@ acoes.preencher = (el) => { const d = CONTAS_DEMO[el.dataset.quem]; $('#f-email'
 export function entrar({ q }) {
   if (L.cliente()) return { desvio: '#/perfil' };
   const dep = q.depois ? `?depois=${q.depois}` : '';
-  return { titulo: 'Entrar', aba: 'perfil', topo: 'voltar', html: h`<div class="${s.estreito}"><img class="${s.logo}" src="./logo.png" alt="" width="88" height="88"><h1>Que bom te ver</h1>${caixaDemo('cliente')}
+  return { titulo: 'Entrar', aba: 'perfil', topo: 'voltar', pai: '#/perfil', html: h`<div class="${s.estreito}"><img class="${s.logo}" src="./logo.png" alt="" width="88" height="88"><h1>Que bom te ver</h1>${caixaDemo('cliente')}
     <form data-f="entrar" class="${s.form}"><input type="hidden" name="depois" value="${q.depois || ''}">${campo('email', 'E-mail', { tipo: 'email', auto: 'username', largo: true })}${campo('senha', 'Senha', { tipo: 'password', auto: 'current-password', largo: true })}${avisoSenha()}${btn('Entrar', { submit: true })}</form>
     <p class="${s.troca}">Primeira vez aqui? <a href="#/criar-conta${dep}">Criar conta</a></p><p class="${s.troca}">É a dona da loja? <a href="#/dona">Abrir o painel da dona</a></p></div>` };
 }
 export function criar({ q }) {
   if (L.cliente()) return { desvio: '#/perfil' };
-  return { titulo: 'Criar conta', aba: 'perfil', topo: 'voltar', html: h`<div class="${s.estreito}"><h1>Criar conta</h1><p>Guarde favoritos, endereços e acompanhe seus pedidos.</p>
+  return { titulo: 'Criar conta', aba: 'perfil', topo: 'voltar', pai: '#/perfil', html: h`<div class="${s.estreito}"><h1>Criar conta</h1><p>Guarde favoritos, endereços e acompanhe seus pedidos.</p>
     <form data-f="criar" class="${s.form}"><input type="hidden" name="depois" value="${q.depois || ''}">${campo('nome', 'Nome', { auto: 'name', largo: true })}${campo('email', 'E-mail', { tipo: 'email', auto: 'email', largo: true })}${campo('tel', 'Celular com DDD', { tipo: 'tel', auto: 'tel', modo: 'tel', d: 'tel', largo: true })}${campo('senha', 'Crie uma senha', { tipo: 'password', auto: 'new-password', largo: true, dica: 'Pelo menos 6 caracteres.' })}${avisoSenha()}${btn('Criar conta', { submit: true })}</form>
     <p class="${s.troca}">Já tem conta? <a href="#/entrar${q.depois ? `?depois=${q.depois}` : ''}">Entrar</a></p></div>` };
 }
@@ -29,16 +29,17 @@ acoes.sair = () => { L.sair(); nav.ir('#/perfil'); nav.atualizar(); toast('Você
 
 /* ---------- Perfil ---------- */
 const meus = () => S.pedidos.filter((p) => p.contaId === S.sessao);
-const linha = (href, icone, t, sub) => h`<a href="${href}" class="${s.linha}"><i>${ico(icone)}</i><span><b>${t}</b>${sub}</span>${ico('ir')}</a>`;
+const linha = (href, icone, t, sub, cor = 'rosa') => h`<a href="${href}" class="${cx(s.linha, c['cor-' + cor])}"><i>${ico(icone)}</i><span><b>${t}</b>${sub}</span>${ico('ir')}</a>`;
 const lateral = (atual) => h`<aside class="${s.lado}"><p>Oi, <b>${L.cliente().nome.split(' ')[0]}</b></p><nav aria-label="Minha conta">${[['perfil', 'Resumo', 'grade'], ['pedidos', 'Pedidos', 'caixa'], ['enderecos', 'Endereços', 'local'], ['favoritos', 'Favoritos', 'coracao'], ['dados', 'Meus dados', 'perfil']].map(([r, t, i]) => h`<a href="#/${r}" ${atual === r ? h`aria-current="page"` : ''}>${ico(i)}${t}</a>`)}<button type="button" data-a="sair">${ico('sair')}Sair</button></nav></aside>`;
-const conta = (rota, titulo, dentro, extra = {}) => (L.cliente() ? { titulo, aba: 'perfil', topo: 'voltar', voltar: '#/perfil', ...extra, html: h`<div class="${s.conta}">${lateral(rota)}<div><h1 class="${cx(s.h1, rota !== 'perfil' && s.h1Cel)}">${titulo}</h1>${dentro()}</div></div>` } : { desvio: '#/entrar' });
+const conta = (rota, titulo, dentro, extra = {}) => (L.cliente() ? { titulo, aba: 'perfil', topo: 'voltar', pai: '#/perfil', ...extra, html: h`<div class="${s.conta}">${lateral(rota)}<div>${titulo ? h`<h1 class="${cx(s.h1, s.h1Cel)}">${titulo}</h1>` : ''}${dentro()}</div></div>` } : { desvio: '#/entrar' });
 
 export function perfil() {
   const cl = L.cliente();
-  const geral = h`<div class="${s.linhas}">${linha('#/acompanhar', 'busca', 'Acompanhar por código', 'Funciona mesmo sem conta')}${linha('#/trocas', 'repetir', 'Trocas e devoluções', 'Prazos e como pedir')}${linha('#/contato', 'chat', 'Falar com a loja', S.loja.tel)}${linha('#/privacidade', 'escudo', 'Privacidade', 'O que guardamos')}${linha('#/dona', 'loja', 'Painel da dona', 'Área da loja, com login próprio')}</div>`;
+  const geral = h`<div class="${s.linhas}">${linha('#/acompanhar', 'busca', 'Acompanhar por código', 'Funciona mesmo sem conta', 'roxo')}${linha('#/trocas', 'repetir', 'Trocas e devoluções', 'Prazos e como pedir', 'azul')}${linha('#/contato', 'chat', 'Falar com a loja', S.loja.tel, 'rosa')}${linha('#/privacidade', 'escudo', 'Privacidade', 'O que guardamos', 'marinho')}${linha('#/dona', 'loja', 'Painel da dona', 'Área da loja, com login próprio', 'lilas')}</div>`;
   if (!cl) return { titulo: 'Perfil', aba: 'perfil', topo: 'titulo', html: h`<div class="${s.estreito}"><div class="${s.convida}"><img src="./logo.png" alt="" width="88" height="88"><h1>Seu cantinho na ${S.loja.nome}</h1><p>Entre para ver pedidos, endereços e favoritos em um lugar só.</p>${btn('Entrar', { href: '#/entrar' })}${btn('Criar conta', { href: '#/criar-conta', tipo: 'claro' })}</div>${geral}</div>` };
   const ps = meus(); const ativo = ps.find((p) => !['entregue', 'cancelado'].includes(p.status));
-  return { ...conta('perfil', `Oi, ${cl.nome.split(' ')[0]}!`, () => h`
+  return { ...conta('perfil', '', () => h`
+    <div class="${s.heroi}"><i aria-hidden="true">${cl.nome[0].toUpperCase()}</i><div><h1>Oi, ${cl.nome.split(' ')[0]}!</h1><p>${cl.email}</p></div></div>
     ${ativo ? h`<a href="#/pedido/${ativo.cod}" class="${s.agora}"><span>${foto(ativo.itens[0].foto, { pos: ativo.itens[0].pos })}</span><div>${etiqueta(ativo)}<b>Pedido ${ativo.cod}</b><span>${ativo.status === 'aguardando' ? 'Falta pagar para a loja separar' : ativo.envio.rastreio ? `Rastreio ${ativo.envio.rastreio}` : 'A loja está cuidando dele'}</span></div>${ico('ir')}</a>` : ''}
     <div class="${s.atalhos}">
       <a href="#/pedidos" class="${c['cor-rosa']}"><i>${ico('caixa')}</i><b>Pedidos</b><span>${plural(ps.length, 'pedido', 'pedidos')}</span></a>
@@ -63,7 +64,7 @@ const corpoPedido = (p, dono) => h`
   <section class="${c.caixa}"><h2>${p.entrega.nome}</h2><p>${p.endereco ? (dono ? enderecoTxt(p.endereco) : h`${p.endereco.cidade}, ${p.endereco.uf}<br><small>O endereço completo só aparece para quem entrou na conta.</small>`) : h`${S.loja.endereco}<br>${S.loja.cidade}`}</p></section></div></div>`;
 export function pedido({ cod }) {
   const p = L.pedido(cod);
-  return conta('pedidos', p ? `Pedido ${p.cod}` : 'Pedido', () => (p && p.contaId === S.sessao ? corpoPedido(p, true) : vazio('caixa', 'Pedido não encontrado', 'Ele não está nesta conta.', btn('Ver meus pedidos', { href: '#/pedidos' }))), { voltar: '#/pedidos' });
+  return conta('pedidos', p ? `Pedido ${p.cod}` : 'Pedido', () => (p && p.contaId === S.sessao ? corpoPedido(p, true) : vazio('caixa', 'Pedido não encontrado', 'Ele não está nesta conta.', btn('Ver meus pedidos', { href: '#/pedidos' }))), { pai: '#/pedidos' });
 }
 acoes.deNovo = (el) => {
   const { ok, fora } = L.comprarDeNovo(el.dataset.cod); nav.selos();
@@ -75,7 +76,7 @@ acoes.deNovo = (el) => {
 export function acompanhar({ cod }) {
   const p = cod && L.pedido(decodeURIComponent(cod));
   const ex = S.pedidos.find((x) => x.status === 'enviado')?.cod;
-  return { titulo: p ? `Pedido ${p.cod}` : 'Acompanhar pedido', aba: 'perfil', topo: 'voltar', html: h`<div class="${p ? '' : s.estreito}"><h1 class="${cx(s.h1, s.h1Cel)}">${p ? `Pedido ${p.cod}` : 'Acompanhar pedido'}</h1>
+  return { titulo: p ? `Pedido ${p.cod}` : 'Acompanhar pedido', aba: 'perfil', topo: 'voltar', pai: p ? '#/acompanhar' : '#/perfil', html: h`<div class="${p ? '' : s.estreito}"><h1 class="${cx(s.h1, s.h1Cel)}">${p ? `Pedido ${p.cod}` : 'Acompanhar pedido'}</h1>
     ${p ? corpoPedido(p, !!p.contaId && p.contaId === S.sessao) : h`${cod ? aviso(`Não encontramos o pedido ${decodeURIComponent(cod)}. Confira o código.`, 'avisoRuim') : h`<p>Digite o código que apareceu quando você fez o pedido.</p>`}
     <form data-f="acompanhar" class="${s.form}">${campo('cod', 'Código do pedido', { largo: true, dica: ex ? `Exemplo para testar: ${ex}` : '', max: 12 })}${btn('Acompanhar', { submit: true })}</form>`}</div>` };
 }
@@ -99,7 +100,7 @@ export const dados = () => conta('dados', 'Meus dados', () => { const k = L.clie
 formularios.dados = (d) => { L.atualizarDados(d); nav.atualizar(); toast('Dados salvos'); };
 
 /* ---------- Textos ---------- */
-const texto = (titulo, dentro) => ({ titulo, aba: 'perfil', topo: 'voltar', html: h`<div class="${s.texto}"><h1>${titulo}</h1>${dentro}</div>` });
+const texto = (titulo, dentro) => ({ titulo, aba: 'perfil', topo: 'voltar', pai: '#/perfil', html: h`<div class="${s.texto}"><h1>${titulo}</h1>${dentro}</div>` });
 export const trocas = () => texto('Trocas e devoluções', h`${aviso('Texto de exemplo. Revise com um profissional antes de abrir a loja de verdade.')}<h2>Desistiu da compra?</h2><p>Em compras pela internet, você pode desistir em até 7 dias depois de receber. Devolva o produto sem uso e na embalagem original.</p><h2>Chegou com defeito?</h2><p>Fale com a gente em até 30 dias, com uma foto do produto e o código do pedido. Trocamos ou devolvemos o valor.</p><h2>Produto aberto</h2><p>Por higiene, maquiagem e cosméticos abertos só são trocados em caso de defeito ou alergia comprovada.</p><h2>Como pedir</h2><ol><li>Tenha o código do pedido em mãos.</li><li>Fale com a loja pelo telefone ${S.loja.tel}.</li><li>Leve até a loja ou combine o envio.</li></ol>${btn('Falar com a loja', { href: '#/contato' })}`);
 export const privacidade = () => texto('Privacidade', h`${aviso('Texto de exemplo. Revise com um profissional antes de abrir a loja de verdade.')}<h2>Nesta demonstração</h2><p>Tudo o que você digita fica só neste navegador. Nada é enviado para a loja nem para a internet. Use dados inventados.</p><h2>Na loja de verdade</h2><p>Usaríamos nome, contato e endereço apenas para entregar os pedidos e avisar sobre eles. Dados de cartão ficariam com a empresa de pagamento, nunca com a loja.</p><h2>Apagar tudo</h2><p>O botão “Reiniciar demonstração”, no fim da página, apaga contas, pedidos e favoritos deste navegador.</p>`);
 export const contato = () => texto('Falar com a loja', h`<div class="${s.contato}">${foto('fachada', { peq: false, alt: 'Fachada cor-de-rosa da loja Cheguei!' })}<div>

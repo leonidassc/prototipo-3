@@ -47,6 +47,28 @@ export const produtosIniciais = () =>
     }),
   }));
 
+// Validade de exemplo, em dias a partir de hoje: "dias:quantidade". Os outros cosméticos ganham uma data distante.
+const VENCE = {
+  'creme-maos-1': '-6:2|75:10', 'base-pele-1': '18:3|320:2', 'body-splash-1': '24:6|210:10', 'gloss-beijo-2': '55:5|400:6', 'paleta-blush-1': '85:3',
+};
+const SEM_VALIDADE = ['kit-pinceis', 'scrunchie', 'pente-madeira'];
+export function validadeInicial(p, v, i) { // devolve [[dias, quantidade]]
+  if (p.cat === 'bolsas' || SEM_VALIDADE.includes(p.id) || !v.estoque) return [];
+  return VENCE[v.id] ? VENCE[v.id].split('|').map((x) => x.split(':').map(Number)) : [[240 + ((i * 97 + v.nome.length * 31) % 420), v.estoque]];
+}
+
+// Reels de exemplo. "video" é um arquivo de public/videos; sem vídeo, usa a foto do produto em movimento.
+export const reelsIniciais = [
+  { id: 'r-batom', pid: 'batom-matte', video: 'batom', texto: 'O rosa que resolve qualquer produção.' },
+  { id: 'r-sombra', pid: 'paleta-sombras', video: 'sombra', texto: 'Hoje é dia de caprichar no olho.' },
+  { id: 'r-bolsa', pid: 'bolsa-rosa', video: null, texto: 'Pequena por fora, esperta por dentro.' },
+  { id: 'r-base', pid: 'base-pele', video: 'base', texto: 'Um pouquinho no pincel já basta.' },
+  { id: 'r-pinceis', pid: 'kit-pinceis', video: 'pinceis', texto: 'Um pincel para cada hora da make.' },
+  { id: 'r-splash', pid: 'body-splash', video: null, texto: 'Cheirinho de banho tomado o dia todo.' },
+  { id: 'r-abrindo', pid: 'batom-matte', video: 'abrindo', texto: 'Aquele momento de estrear um batom.' },
+  { id: 'r-scrunchie', pid: 'scrunchie', video: null, texto: 'Prende sem marcar e ainda vira pulseira.' },
+].map((r) => ({ ...r, local: false, capa: null, ativo: true }));
+
 export const COMBINA = {
   'batom-matte': ['gloss-beijo', 'necessaire'], 'gloss-beijo': ['batom-matte', 'esmalte-dupla'],
   'base-pele': ['kit-pinceis', 'paleta-blush'], 'paleta-sombras': ['kit-pinceis', 'batom-matte'],
@@ -70,9 +92,11 @@ export const lojaInicial = {
   freteRapido: 2490,
   descPix: 5,
   estoqueBaixo: 3,
+  cupomCodigo: 'CHEGUEI10',
+  cupomPct: 10,
+  cupomAtivo: true,
+  meta: 500000,
 };
-
-export const CUPOM = { codigo: 'CHEGUEI10', pct: 10 };
 
 export const CONTAS_DEMO = {
   cliente: { email: 'cliente@demo.com', senha: 'cliente123' },
@@ -88,6 +112,16 @@ export const contasIniciais = (hash) => [
   { id: 'c-carla', perfil: 'CLIENTE', nome: 'Carla Teste', email: 'carla@demo.com', tel: '(17) 90000-0003', senha: hash('carla123'), enderecos: [], favoritos: [], criada: -20 },
   { id: 'c-dona', perfil: 'ADMIN', nome: 'Dona da Loja', email: CONTAS_DEMO.dona.email, tel: '', senha: hash(CONTAS_DEMO.dona.senha), enderecos: [], favoritos: [], criada: -90 },
 ];
+
+// Clientes de exemplo que compraram sem criar conta
+const convidada = (nome, n) => ({ id: null, nome, email: nome.split(' ')[0].toLowerCase() + '@demo.com', tel: `(17) 90000-01${String(n).padStart(2, '0')}`, enderecos: [] });
+export const convidadas = ['Duda Exemplo', 'Eva Modelo', 'Fernanda Teste', 'Gabi Exemplo', 'Helena Modelo', 'Isa Teste', 'Joana Exemplo', 'Karen Modelo'].map(convidada);
+
+// Quanto cada produto costuma sair nas vendas de exemplo (quem não está aqui quase não vende)
+export const PROCURA = {
+  'batom-matte': 12, 'gloss-beijo': 11, scrunchie: 9, 'esmalte-dupla': 7, 'body-splash': 6, 'necessaire': 5, 'base-pele': 5, 'creme-maos': 4, 'colar-camadas': 4,
+  'sabonete-trio': 3, 'oleo-capilar': 3, 'perfume-rosa': 2.5, 'oculos-retro': 2, shampoo: 2, 'paleta-blush': 2, 'bolsa-rosa': 1.5, 'pente-madeira': 1.2, 'bomba-banho': 1, 'kit-pinceis': 0.8, 'perfume-noite': 0.6,
+};
 
 // Pedidos de exemplo: [dias atrás, cliente, itens "produto:opção:qtd", entrega, pagamento, status, rastreio]
 export const pedidosExemplo = [

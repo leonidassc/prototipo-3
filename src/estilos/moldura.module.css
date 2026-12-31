@@ -8,11 +8,12 @@
 .sugestoes { position: absolute; inset: 54px 0 auto; z-index: 30; padding: 8px; border-radius: 18px; background: #fff; box-shadow: var(--sombra-g); } .sugestoes a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border-radius: 12px; text-decoration: none; } .sugestoes a:hover, .sugestoes a:focus { background: var(--rosa-claro); outline: 0; } .sugestoes img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; } .sugestoes a > :global(.ico) { margin: 8px; color: var(--rosa); } .sugestoes span { flex: 1; min-width: 0; } .sugestoes p { padding: 12px; }
 /* O que aparece no topo do celular depende da tela */
 .topo-inicio .tituloCel, .topo-busca .tituloCel, .topo-busca .marca, .topo-busca .avisoTopo { display: none; }
-.topo-titulo .busca, .topo-titulo .marca, .topo-titulo .avisoTopo, .topo-titulo { display: none; }
+.topo-titulo .busca, .topo-titulo .marca, .topo-titulo .avisoTopo { display: none; }
 .topo-voltar .busca, .topo-voltar .marca, .topo-voltar .avisoTopo { display: none; }
 .topo-checkout .marca, .topo-checkout .avisoTopo { display: none; }
 .topo-nenhum { display: none; }
-.topo-busca, .topo-voltar, .topo-checkout { position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 0 var(--linha); }
+.topo-busca .linhaTopo { flex-wrap: nowrap; } .topo-busca .busca { flex: 1 1 auto; }
+.topo-busca, .topo-voltar, .topo-titulo, .topo-checkout { position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 0 var(--linha); }
 .seguro { display: flex; align-items: center; gap: 6px; font-size: .875rem; color: var(--texto-2); } .seguro :global(.ico) { width: 18px; height: 18px; color: var(--verde); }
 
 .principal { padding: 16px var(--lado) 32px; max-width: 1440px; margin: auto; min-height: 60dvh; } .cheio { padding: 0; max-width: none; min-height: 0; }
@@ -22,15 +23,17 @@
 .barra { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: calc(var(--barra) + var(--area-baixo)); padding-bottom: var(--area-baixo); background: #fff; box-shadow: 0 -1px 0 var(--linha), 0 -6px 20px rgb(45 30 70 / .05); }
 .barra a, .barra button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; border: 0; background: none; color: var(--texto-2); font-size: .75rem; font-weight: 600; text-decoration: none; padding: 0; } .barra span, .atalhos span, .menuDona span { position: relative; display: grid; } .barra [aria-current] { color: var(--rosa-tinta); } .barra [aria-current] :global(.ico) { stroke: var(--rosa); fill: rgb(240 40 140 / .15); }
 .barra em, .atalhos em, .menuDona em { position: absolute; top: -6px; right: -11px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--rosa-forte); color: #fff; font-size: .6875rem; font-weight: 700; line-height: 19px; text-align: center; }
-@media (max-width: 899px) and (max-height: 480px) { .barra a, .barra button { flex-direction: row; gap: 14px; } .topo { position: static !important; } .avisoTopo { display: none; } .linhaTopo { flex-wrap: nowrap; } .busca { flex: 1 1 auto; } }
+@media (max-width: 899px) and (max-height: 480px) { .barra a, .barra button { flex-direction: row; gap: 14px; } .topo-inicio, .topo-busca { position: static !important; } .topo-voltar .linhaTopo, .topo-titulo .linhaTopo, .topo-checkout .linhaTopo, .topoDona { padding-block: 2px; } .avisoTopo { display: none; } .linhaTopo { flex-wrap: nowrap; } .busca { flex: 1 1 auto; } }
 
+.voltarPc { display: none; }
 .dona { min-height: 100dvh; } .menuDona { display: none; }
-.topoDona { display: flex; align-items: center; gap: 10px; padding: 8px var(--lado); background: var(--roxo); color: #fff; } .topoDona p { flex: 1; font-weight: 650; } .topoDona a { padding: 10px 0; font-weight: 600; }
+.topoDona { display: flex; align-items: center; gap: 10px; padding: 8px var(--lado); position: sticky; top: 0; z-index: 20; background: var(--branco); box-shadow: 0 1px 0 var(--linha); } .topoDona p { flex: 1; min-width: 0; font-weight: 650; font-size: 1.0625rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .topoDona a { padding: 10px 0; font-weight: 600; font-size: .9375rem; color: var(--roxo); }
 .corpoDona > main { padding: 18px var(--lado) 32px; max-width: 1320px; margin: auto; min-height: 70dvh; }
 .rodapeDona { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 20px; padding: 14px var(--lado) calc(18px + var(--barra) + var(--area-baixo)); font-size: .9375rem; }
 
 @media (min-width: 900px) {
   .barra { display: none; }
+  .voltarPc { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -12px 0 10px -8px; padding: 8px 16px 8px 8px; border: 0; border-radius: 99px; background: none; color: var(--texto-2); font-weight: 600; } .voltarPc :global(.ico) { width: 20px; height: 20px; } .voltarPc:hover { background: #ebe8f0; color: var(--texto); }
   .topo, .topo-titulo, .topo-nenhum { display: block; position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 0 var(--linha); }
   .topo .avisoTopo, .topo .marca, .topo .busca { display: block; } .topo .marca { display: flex; } .topo .tituloCel, .topo .voltar { display: none; }
   .linhaTopo { flex-wrap: nowrap; gap: 32px; padding-block: 12px; } .marca img { width: 48px; height: 48px; } .busca { flex: 1; max-width: 680px; margin-inline: auto; }
@@ -40,8 +43,13 @@
   .principal { padding-block: 28px 56px; } .cheio { padding: 0; }
   .rodape { padding-bottom: 28px; } :global(body[data-tela='checkout']) .rodape { padding-bottom: 28px; }
   .dona { display: grid; grid-template-columns: 236px minmax(0, 1fr); } .topoDona { display: none; } .rodapeDona { padding-bottom: 18px; } .corpoDona > main { padding: 32px 36px 48px; }
-  .menuDona { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 20px 14px; background: var(--branco); border-right: 1px solid var(--linha); overflow-y: auto; } .menuDona .marca { padding: 0 8px 20px; } .menuDona .marca b { font-size: 1.125rem; color: var(--texto); letter-spacing: -.02em; } .menuDona nav { display: grid; gap: 4px; } .menuDona > div { margin-top: auto; padding-top: 16px; } .menuDona nav a, .menuDona > div a, .menuDona > div button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 8px 14px; border: 0; border-radius: 12px; background: none; text-decoration: none; font-weight: 600; } .menuDona nav a:hover, .menuDona > div a:hover, .menuDona > div button:hover { background: #f4f2f7; } .menuDona nav [aria-current] { background: var(--rosa-claro); color: var(--rosa-tinta); }
+  .menuDona { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 20px 14px; background: #d9cdef; overflow-y: auto; } .menuDona .marca { padding: 0 8px 20px; } .menuDona .marca b { font-size: 1.125rem; color: var(--texto); letter-spacing: -.02em; } .menuDona nav { display: grid; gap: 4px; } .menuDona > div { margin-top: auto; padding-top: 16px; } .menuDona nav a, .menuDona > div a, .menuDona > div button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 8px 14px; border: 0; border-radius: 12px; background: none; text-decoration: none; font-weight: 600; } .menuDona nav a:hover, .menuDona > div a:hover, .menuDona > div button:hover { background: #cabae6; } .menuDona nav [aria-current], .menuDona nav [aria-current]:hover { background: var(--roxo); color: #fff; }
 }
 @media (min-width: 900px) and (max-width: 1100px) { .linhaTopo { gap: 16px; } .cats a { padding-inline: 10px; font-size: .875rem; } .atalhos a { padding-inline: 10px; } }
 @media (min-width: 900px) and (max-height: 560px) { .topo, .topo-titulo, .topo-nenhum { position: static; } .avisoTopo { display: none !important; } }
 @media (max-width: 370px) { .seguro { display: none; } }
+
+/* Painel da dona e perfil da cliente em tons de roxo */
+.barraDona [aria-current] { color: var(--roxo); } .barraDona [aria-current] :global(.ico) { stroke: var(--roxo); fill: rgb(91 63 140 / .14); }
+:global(body[data-aba='perfil'][data-tela='loja']) { --acao: #5b3f8c; --acao-2: #4a3274; background: #f7f6f9; }
+

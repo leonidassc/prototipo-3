@@ -5,8 +5,8 @@
 .cor-lilas { --cor: #a78bd4; --tinta: #5b3f8c; --claro: #f6f2fc; }
 .cor-marinho { --cor: #2a7fa8; --tinta: #0f5a80; --claro: #e6f2f8; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 20px; border: 0; border-radius: 999px; background: var(--rosa-forte); color: #fff; font-weight: 650; line-height: 1.2; text-align: center; text-decoration: none; transition: background .15s, transform .1s; }
-.btn:hover { background: #c20f69; } .btn:active { transform: scale(.98); } .btn[disabled] { background: #e2dfe7; color: #6c6678; cursor: not-allowed; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 20px; border: 0; border-radius: 999px; background: var(--acao); color: #fff; font-weight: 650; line-height: 1.2; text-align: center; text-decoration: none; transition: background .15s, transform .1s; }
+.btn:hover { background: var(--acao-2); } .btn:active { transform: scale(.98); } .btn[disabled] { background: #e2dfe7; color: #6c6678; cursor: not-allowed; }
 .btn :global(.ico) { width: 20px; height: 20px; }
 .claro { background: var(--branco); color: var(--texto); box-shadow: inset 0 0 0 1.5px #d6d2de; } .claro:hover { background: #f4f2f7; }
 .perigo { background: var(--vermelho); } .perigo:hover { background: #92180f; }

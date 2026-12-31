@@ -1,5 +1,11 @@
 import { h } from './html.js';
 const D = {
+  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>', pausa: '<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>',
+  video: '<rect x="4" y="3.5" width="16" height="17" rx="4"/><path d="m10 8.5 5.500 3.500-5.500 3.500z"/>',
+  som: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>', mudo: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
+  validade: '<rect x="4" y="5.500" width="16" height="15" rx="2.500"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4M12 13v2.500l1.800 1.200"/>',
+  pedidos: '<rect x="4" y="4.5" width="4.500" height="15" rx="1.500"/><rect x="10" y="4.5" width="4.500" height="9" rx="1.500"/><rect x="16" y="4.5" width="4.500" height="12" rx="1.500"/>',
+  numeros: '<path d="M4 20h16M7 16.5v-5M12 16.500v-11M17 16.5v-8"/>',
   inicio: '<path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/>',
   busca: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   coracao: '<path d="M12 20S4 15.2 4 9.5A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.5C20 15.2 12 20 12 20z"/>',

@@ -45,4 +45,14 @@ Elas ilustram produtos fictícios. **Na loja de verdade, troque por fotos dos pr
 - `capa`: https://www.shopify.com/stock-photos/photos/pink-lipstick-through-bright-blue-paper
 - `cuidado`: https://www.shopify.com/stock-photos/photos/woman-practicing-her-skincare-routine
 
+## Vídeos dos reels
+Vídeos do Mixkit, cortados na vertical e sem som. Licença gratuita, que permite uso comercial: https://mixkit.co/license/
+Eles também são ilustrativos. Na loja de verdade, use vídeos dos produtos reais.
+
+- `batom`: https://mixkit.co/free-stock-video/woman-applying-pink-lipstick-371/
+- `abrindo`: https://mixkit.co/free-stock-video/a-person-opens-a-pink-lipstick-382/
+- `base`: https://mixkit.co/free-stock-video/putting-foundation-on-a-brush-39908/
+- `pinceis`: https://mixkit.co/free-stock-video/placing-many-makeup-brushes-on-a-table-39910/
+- `sombra`: https://mixkit.co/free-stock-video/a-young-model-with-her-eyes-shut-gets-her-eyelid-52055/
+
 Fonte: Onest, licença SIL Open Font 1.1.

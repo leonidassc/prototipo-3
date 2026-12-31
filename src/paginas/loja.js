@@ -1,6 +1,7 @@
 import { h, ico, c, cx, btn, foto, reais, cartao, grade, trilho, vazio, preco, coracao, desc, data, plural, corCat, qtdBtn, contas, campo, aviso, acoes, formularios, nav, toast, painel, fecharPainel, $, $$ } from '../ui.js';
 import * as L from '../loja.js';
-import { COMBINA, CUPOM } from '../dados.js';
+import { fileira, reelDo } from './reels.js';
+import { COMBINA } from '../dados.js';
 import s from '../estilos/loja.module.css';
 const { S } = L;
 
@@ -21,6 +22,7 @@ export function inicio() {
   return { titulo: 'Início', aba: 'inicio', topo: 'inicio', html: h`
     <nav class="${s.stories}" aria-label="Categorias">
       <a href="#/descobrir" class="${c['cor-rosa']}"><span>${foto('cuidado', { cedo: true, peq: false, pos: '50% 45%' })}</span>Descobrir</a>
+      ${L.reelsNoAr().length ? h`<a href="#/reels" class="${c['cor-roxo']}"><span class="${s.storyIco}">${ico('video')}</span>Reels</a>` : ''}
       ${L.catsAtivas().map((k) => h`<a href="#/buscar?cat=${k.id}" class="${corCat(k.id)}"><span>${foto(k.foto, { cedo: true, pos: k.foto === 'perfume-rosa' ? '10% 78%' : '' })}</span>${k.curto || k.nome}</a>`)}
       <a href="#/buscar?oferta=1" class="${c['cor-rosa']}"><span class="${s.storyIco}">${ico('etiqueta')}</span>Ofertas</a>
     </nav>
@@ -35,7 +37,8 @@ export function inicio() {
       <p>${ico('loja')}<span><b>Retire na loja</b> sem pagar nada</span></p>
     </div>
     ${ofertas.length ? secao('Ofertas do dia', '#/buscar?oferta=1', trilho(ofertas, 'Ofertas do dia')) : ''}
-    <button type="button" class="${s.cupom}" data-a="cupomRapido">${ico('etiqueta')}<span><b>${CUPOM.pct}% de desconto</b> com o cupom ${CUPOM.codigo}</span><em>${S.cupom ? 'Cupom ativo' : 'Usar cupom'}</em></button>
+    ${S.loja.cupomAtivo ? h`<button type="button" class="${s.cupom}" data-a="cupomRapido">${ico('etiqueta')}<span><b>${S.loja.cupomPct}% de desconto</b> com o cupom ${S.loja.cupomCodigo}</span><em>${L.cupomVale() ? 'Cupom ativo' : 'Usar cupom'}</em></button>` : ''}
+    ${L.reelsNoAr().length ? secao('Reels da loja', '#/reels', fileira()) : ''}
     ${secao('Achadinhos por preço', null, h`<div class="${s.faixas}">${faixas.map(([f, t, cor]) => { const n = L.buscar({ faixa: f }).length; return n ? h`<a class="${c['cor-' + cor]}" href="#/buscar?faixa=${f}"><b>${t}</b><span>${plural(n, 'produto', 'produtos')}</span></a>` : ''; })}</div>`)}
     ${secao('Acabou de chegar', '#/buscar?ord=novos', grade(novos))}
     <a href="#/descobrir" class="${s.convite}">${foto('oculos', { peq: false })}<div><h2>Passe para cima e descubra</h2><p>Um produto por vez, em tela cheia. Gostou, é só tocar no coração.</p><b>Abrir o Descobrir</b></div></a>
@@ -87,7 +90,7 @@ export function descobrir() {
   const g = L.catsAtivas().map((k) => v.filter((p) => p.cat === k.id)); const ps = [];
   while (g.some((x) => x.length)) g.forEach((x) => x.length && ps.push(x.shift()));
   return { titulo: 'Descobrir', aba: 'descobrir', topo: 'nenhum', semRodape: true, html: h`<h1 class="so-leitor">Descobrir</h1>
-    <a href="#/" class="${s.descVoltar}" aria-label="Voltar ao início">${ico('voltar')}</a>
+    <button type="button" class="${s.descVoltar}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button>
     <div class="${s.desc}" data-feed tabindex="0" role="region" aria-label="Produtos em tela cheia. Use as setas para cima e para baixo.">
     ${ps.map((p, i) => h`<article class="${cx(s.descItem, corCat(p.cat))}">
       <div class="${s.descFoto}">${foto(p.fotos[0], { peq: false, pos: p.pos, alt: p.nome, cedo: i < 1 })}</div>
@@ -119,6 +122,7 @@ export function conteudoProduto(p, emPainel) {
       <fieldset class="${s.opcoes}"><legend>${p.tipo}: <b>${vSel.nome}</b></legend>${p.vars.map((v) => h`<label class="${cx(!L.livre(v) && s.fora)}"><input type="radio" name="opcao" value="${v.id}" data-opcao="${p.id}" data-k="op-${v.id}" ${v === vSel ? h`checked` : ''}><span>${v.cor ? h`<i style="background:${v.cor}"></i>` : ''}${v.nome}${!L.livre(v) ? h`<small>esgotado</small>` : ''}</span></label>`)}</fieldset>
       ${l && l <= S.loja.estoqueBaixo ? h`<p class="${s.poucas}">${l === 1 ? 'Última unidade' : `Últimas ${l} unidades`} em estoque</p>` : ''}
       <div class="${s.comprar}">${botoes}</div>
+      ${reelDo(p.id) ? h`<a class="${s.verReel}" href="#/reels/${reelDo(p.id).id}">${ico('video')}Ver em vídeo</a>` : ''}
       <ul class="${s.promessas}"><li>${ico('caminhao')}<span>Chega entre <b>${data(a)}</b> e <b>${data(b)}</b> na entrega econômica</span></li><li>${ico('loja')}<span>Retire grátis na ${S.loja.endereco}</span></li><li>${ico('repetir')}<span><a href="#/trocas">Troca em até 7 dias</a></span></li></ul>
       <div class="${s.sobre}"><h3>Sobre o produto</h3><p>${p.desc}</p>${p.detalhes?.length ? h`<ul>${p.detalhes.map((d) => h`<li>${d}</li>`)}</ul>` : ''}<p class="${s.nota}">Produto fictício. A foto é ilustrativa.</p></div>
     </div>
@@ -148,7 +152,7 @@ acoes.fav = (el) => {
   nav.selos(); toast(liga ? 'Guardado nos favoritos' : 'Saiu dos favoritos');
   if (nav.tela.nome === 'favoritos') nav.atualizar();
 };
-acoes.cupomRapido = () => { if (S.cupom) return nav.ir('#/carrinho'); L.aplicarCupom(CUPOM.codigo); toast('Cupom ativo. O desconto aparece no carrinho.'); nav.atualizar(); };
+acoes.cupomRapido = () => { if (L.cupomVale()) return nav.ir('#/carrinho'); L.aplicarCupom(S.loja.cupomCodigo); toast('Cupom ativo. O desconto aparece no carrinho.'); nav.atualizar(); };
 
 /* ---------- Favoritos ---------- */
 export function favoritos() {
@@ -157,7 +161,7 @@ export function favoritos() {
 }
 
 /* ---------- Carrinho ---------- */
-export const formCupom = () => (S.cupom ? h`<p class="${s.cupomOn}">${ico('etiqueta')}<span>Cupom <b>${S.cupom}</b> ativo</span><button type="button" class="${c.link}" data-a="tirarCupom">Tirar</button></p>`
+export const formCupom = () => (L.cupomVale() ? h`<p class="${s.cupomOn}">${ico('etiqueta')}<span>Cupom <b>${S.cupom}</b> ativo</span><button type="button" class="${c.link}" data-a="tirarCupom">Tirar</button></p>`
   : h`<form data-f="cupom" class="${s.cupomForm}">${campo('cupom', 'Cupom de desconto', { max: 20 })}${btn('Aplicar', { tipo: 'claro', submit: true })}</form>`);
 export function carrinho() {
   const ls = L.linhas();

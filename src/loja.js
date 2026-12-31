@@ -1,10 +1,11 @@
 // Estado e regras da loja. Tudo fica no localStorage, em chaves "app:".
-import { produtosIniciais, categoriasIniciais, contasIniciais, lojaInicial, pedidosExemplo, CUPOM } from './dados.js';
+import { produtosIniciais, categoriasIniciais, contasIniciais, lojaInicial, pedidosExemplo, convidadas, PROCURA, validadeInicial, reelsIniciais } from './dados.js';
 import { embaralhar, confere } from './lib/senha.js';
+import { limparVideos } from './lib/videos.js';
 
-const VERSAO = 1;
+const VERSAO = 3;
 const DIA = 86400000;
-const CHAVES = ['produtos', 'categorias', 'contas', 'pedidos', 'movimentos', 'loja', 'carrinho', 'favoritos', 'vistos', 'cupom', 'sessao', 'sessaoDona', 'rascunho', 'dia'];
+const CHAVES = ['produtos', 'categorias', 'contas', 'pedidos', 'movimentos', 'loja', 'carrinho', 'favoritos', 'vistos', 'cupom', 'sessao', 'sessaoDona', 'rascunho', 'dia', 'reels'];
 export const S = {};
 
 const memoria = {}; // reserva, caso o navegador bloqueie o localStorage
@@ -31,6 +32,7 @@ export function carregar() {
 }
 export function reiniciar() {
   try { Object.keys(localStorage).filter((k) => k.startsWith('app:')).forEach((k) => localStorage.removeItem(k)); } catch { /* sem acesso */ }
+  limparVideos().catch(() => {});
   semear();
 }
 function semear() {
@@ -39,36 +41,57 @@ function semear() {
     produtos: produtosIniciais(), categorias: structuredClone(categoriasIniciais),
     contas: contasIniciais(embaralhar).map((c) => ({ ...c, criada: new Date(hoje + c.criada * DIA).toISOString() })),
     pedidos: [], movimentos: [], loja: { ...lojaInicial }, carrinho: [], favoritos: [], vistos: [],
-    cupom: null, sessao: null, sessaoDona: null, rascunho: {}, dia: inicioDoDia().toISOString(),
+    cupom: null, sessao: null, sessaoDona: null, rascunho: {}, dia: inicioDoDia().toISOString(), reels: structuredClone(reelsIniciais),
   });
+  S.produtos.forEach((p, i) => p.vars.forEach((v) => { v.lotes = validadeInicial(p, v, i).map(([d, qtd]) => ({ ate: somaDias(d), qtd, exemplo: true })); }));
   pedidosExemplo.forEach((p, i) => S.pedidos.push(montarExemplo(p, i)));
+  historicoExemplo();
   S.pedidos.sort((a, b) => b.em.localeCompare(a.em));
   // Os pedidos de exemplo já saíram do estoque inicial; só os não pagos ficam reservados.
   S.pedidos.filter((p) => p.status === 'aguardando').forEach((p) => p.itens.forEach((i) => { acharVar(i.pid, i.vid).v.reservado += i.qtd; }));
-  const mov = (dias, tipo, pid, n, qtd, obs) => S.movimentos.push({ id: uid(), em: new Date(hoje - dias * DIA - 3600000).toISOString(), tipo, pid, vid: `${pid}-${n}`, qtd, obs, nome: produto(pid).nome, varNome: produto(pid).vars[n - 1].nome, exemplo: true });
+  const mov = (dias, tipo, pid, n, qtd, obs) => S.movimentos.push({ id: uid(), em: new Date(hoje - dias * DIA - 3600000).toISOString(), tipo, pid, vid: `${pid}-${n}`, qtd, obs, nome: produto(pid).nome, varNome: produto(pid).vars[n - 1].nome, valor: tipo === 'loja' ? -qtd * produto(pid).preco : 0, exemplo: true });
   mov(1, 'loja', 'gloss-beijo', 1, -2, ''); mov(2, 'entrada', 'scrunchie', 1, 20, 'Reposição'); mov(3, 'perda', 'esmalte-dupla', 1, -1, 'Frasco quebrado'); mov(5, 'entrada', 'batom-matte', 1, 12, 'Reposição');
   salvar(...CHAVES);
   try { localStorage.setItem('app:versao', JSON.stringify(VERSAO)); } catch { /* memória */ }
 }
-function montarExemplo([dias, cid, itens, ent, metodo, status, rastreio], i) {
-  const c = S.contas.find((x) => x.id === cid);
-  const base = Math.min(Date.now() - dias * DIA - (i + 1) * 60000, dias === 0 ? Date.now() - (4 - i) * 60000 : Infinity);
+function montarExemplo([dias, quem, itens, ent, metodo, status, rastreio], i, extra = {}) {
+  const c = quem.nome ? quem : S.contas.find((x) => x.id === quem);
+  const base = extra.quando || Math.min(Date.now() - dias * DIA - (i + 1) * 60000, dias === 0 ? Date.now() - (4 - i) * 60000 : Infinity);
   const itensP = itens.split('|').map((t) => { const [pid, n, q] = t.split(':'); const p = produto(pid); const v = p.vars[n - 1]; return { pid, vid: v.id, nome: p.nome, varNome: v.nome, preco: p.preco, foto: p.fotos[0], pos: p.pos, qtd: +q }; });
-  const e = opcoesEntrega(0).find((x) => x.id === ent);
+  const e = opcoesEntrega(itensP.reduce((t, x) => t + x.preco * x.qtd, 0)).find((x) => x.id === ent);
   const passos = ['aguardando', 'pago', 'separando', 'pronto', 'enviado', 'entregue'].filter((s) => !(ent === 'retirada' && s === 'enviado'));
   const ate = status === 'cancelado' ? 1 : passos.indexOf(status) + 1;
-  const folga = status === 'entregue' ? Math.max(1, dias - 1) * DIA * 0.8 / 6 : 15000;
-  const hist = passos.slice(0, ate).map((s, k) => ({ status: s, em: new Date(base + k * folga * (k > 1 ? 1.2 : 0.05)).toISOString() }));
+  const folga = status === 'entregue' ? Math.min(7, Math.max(1, dias - 1)) * DIA * 0.8 / 6 : 15000;
+  const hist = passos.slice(0, ate).map((s, k) => ({ status: s, em: new Date(base + (k > 1 ? k * folga * 1.2 : k * Math.min(folga, 180000))).toISOString() }));
   if (status === 'cancelado') hist.push({ status, em: new Date(base + 3600000).toISOString(), obs: 'Cancelado pela cliente' });
   const p = {
-    cod: 'CHG-' + ['A7K2M', 'B4N9P', 'C3R8T', 'D6V2X', 'E9H4J', 'F2L7Q', 'G5S3W', 'H8Y6Z', 'J2A4C', 'K7D9E', 'L3F5G', 'M6H8K', 'N9J2L', 'P4M7R', 'Q8T3V', 'R5W6X'][i],
-    em: new Date(base).toISOString(), contaId: cid, cliente: { nome: c.nome, email: c.email, tel: c.tel },
+    cod: extra.cod || 'CHG-' + ['A7K2M', 'B4N9P', 'C3R8T', 'D6V2X', 'E9H4J', 'F2L7Q', 'G5S3W', 'H8Y6Z', 'J2A4C', 'K7D9E', 'L3F5G', 'M6H8K', 'N9J2L', 'P4M7R', 'Q8T3V', 'R5W6X'][i],
+    em: new Date(base).toISOString(), contaId: c.id, cliente: { nome: c.nome, email: c.email, tel: c.tel },
     endereco: ent === 'retirada' ? null : { ...(c.enderecos[0] || { cep: '14730-000', rua: 'Rua do Exemplo', num: '10', comp: '', bairro: 'Centro', cidade: 'Monte Azul Paulista', uf: 'SP' }) },
     entrega: { id: e.id, nome: e.nome, preco: e.preco }, itens: itensP, cupom: null, desconto: 0,
     pagamento: { metodo, status: status === 'aguardando' ? 'pendente' : status === 'cancelado' ? 'nao_pago' : 'aprovado' },
     status, envio: { status: envioDe(status), rastreio: rastreio || '' }, historico: hist, exemplo: true, separados: [],
   };
   return p;
+}
+// 60 dias de vendas inventadas, sempre iguais, para os relatórios terem o que mostrar.
+function historicoExemplo() {
+  let semente = 20; const sorte = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
+  const lista = Object.entries(PROCURA); const soma = lista.reduce((t, [, p]) => t + p, 0);
+  const sorteia = () => { let x = sorte() * soma; return lista.find(([, p]) => (x -= p) <= 0)?.[0] || lista[0][0]; };
+  const quem = [...convidadas, 'c-bia', 'c-carla']; const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let n = 0;
+  for (let dias = 60; dias >= 1; dias--) {
+    const dia = inicioDoDia(new Date(Date.now() - dias * DIA)); const semana = [0.5, 0.7, 0.8, 1, 1.2, 1.9, 1.6][dia.getDay()];
+    const quantos = Math.round(semana * (1.25 - dias / 120) * (0.5 + sorte()));
+    for (let k = 0; k < quantos; k++) {
+      const pids = [...new Set(Array.from({ length: 1 + Math.floor(sorte() * 2.7) }, sorteia))];
+      const itens = pids.map((pid) => `${pid}:${1 + Math.floor(sorte() * produto(pid).vars.length)}:${sorte() > 0.85 ? 2 : 1}`).join('|');
+      const s = sorte(); const ent = dias < 5 || s < 0.27 ? 'retirada' : s < 0.8 ? 'economica' : 'rapida';
+      const status = sorte() < 0.05 ? 'cancelado' : 'entregue'; n++;
+      const cod = `CHG-${L[n % 24]}${L[(n * 7) % 24]}${String(n).padStart(3, '0')}`;
+      S.pedidos.push(montarExemplo([dias, quem[Math.floor(sorte() * quem.length)], itens, ent, sorte() < 0.62 ? 'pix' : 'cartao', status, ent !== 'retirada' && status === 'entregue' ? `CH0000${10000 + n}BR` : ''], 0, { cod, quando: dia.getTime() + (9 + sorte() * 11) * 3600000 }));
+    }
+  }
 }
 // Mantém o gráfico e as datas de exemplo sempre recentes, mesmo abrindo dias depois.
 function renovarExemplos() {
@@ -78,8 +101,58 @@ function renovarExemplos() {
   S.pedidos.filter((p) => p.exemplo).forEach((p) => { p.em = anda(p.em); p.historico.forEach((h) => { h.em = anda(h.em); }); });
   S.movimentos.filter((m) => m.exemplo).forEach((m) => { m.em = anda(m.em); });
   S.pedidos.sort((a, b) => b.em.localeCompare(a.em));
+  S.produtos.forEach((p) => p.vars.forEach((v) => (v.lotes || []).forEach((l) => { if (l.exemplo) l.ate = somaDias(dif, l.ate); })));
   S.dia = inicioDoDia().toISOString();
-  salvar('pedidos', 'movimentos', 'dia');
+  salvar('pedidos', 'movimentos', 'dia', 'produtos');
+}
+
+/* ---------- Validade ----------
+   Cada opção guarda lotes [{ ate: '2027-03-31', qtd }]. O que não está em lote é estoque sem data.
+   Na venda, sai primeiro o que vence antes. */
+function somaDias(n, de) { const d = de ? new Date(de + 'T12:00') : new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+export const diasPara = (ate) => Math.round((new Date(ate + 'T12:00') - new Date(somaDias(0) + 'T12:00')) / DIA);
+const lotes = (v) => v.lotes || (v.lotes = []);
+export const vencidos = (v) => { const hoje = somaDias(0); return (v.lotes || []).reduce((t, l) => t + (l.ate < hoje ? l.qtd : 0), 0); };
+export const semData = (v) => Math.max(0, v.estoque - (v.lotes || []).reduce((t, l) => t + l.qtd, 0));
+function porLote(v, ate, qtd, exemplo) {
+  if (!ate || !qtd) return;
+  const l = lotes(v).find((x) => x.ate === ate && !!x.exemplo === !!exemplo);
+  if (l) l.qtd += qtd; else v.lotes.push({ ate, qtd, ...(exemplo && { exemplo }) });
+  v.lotes.sort((a, b) => a.ate.localeCompare(b.ate));
+}
+function sairDoEstoque(v, n) { // devolve de quais lotes saiu, para poder voltar em um cancelamento
+  const hoje = somaDias(0); const saiu = []; const livres = semData(v);
+  const tira = (l) => { const q = Math.min(l.qtd, falta); if (q > 0) { l.qtd -= q; falta -= q; saiu.push({ ...l, qtd: q }); } };
+  let falta = n;
+  lotes(v).filter((l) => l.ate >= hoje).forEach(tira);
+  falta -= Math.min(falta, livres);
+  v.lotes.forEach(tira);
+  v.lotes = v.lotes.filter((l) => l.qtd > 0); v.estoque -= n;
+  return saiu;
+}
+const lerValidade = (t) => {
+  const d = String(t || '').trim(); if (!d) return '';
+  if (!/^20\d\d-\d\d-\d\d$/.test(d)) throw new ErroCampo('validade', 'Confira a data de validade.');
+  return d;
+};
+export const validades = () => S.produtos.flatMap((p) => p.vars.flatMap((v) => [
+  ...Object.entries((v.lotes || []).reduce((m, l) => { m[l.ate] = (m[l.ate] || 0) + l.qtd; return m; }, {})).map(([ate, qtd]) => ({ p, v, ate, qtd, dias: diasPara(ate) })),
+  ...(semData(v) ? [{ p, v, ate: '', qtd: semData(v), dias: Infinity }] : []),
+])).sort((a, b) => (a.dias === b.dias ? 0 : a.dias - b.dias));
+export const vencendo = (n = 30) => validades().filter((x) => x.dias <= n);
+export function mudarValidade(pid, vid, de, para) {
+  const { v } = acharVar(pid, vid); const nova = lerValidade(para); if (!v || nova === de) return;
+  let qtd = de ? 0 : semData(v);
+  if (de) v.lotes = lotes(v).filter((l) => { if (l.ate === de) qtd += l.qtd; return l.ate !== de; });
+  porLote(v, nova, qtd); salvar('produtos');
+}
+export function baixarLote(pid, vid, ate) {
+  const { p, v } = acharVar(pid, vid); const n = lotes(v).filter((l) => l.ate === ate).reduce((t, l) => t + l.qtd, 0);
+  if (!n) return 0;
+  if (v.estoque - n < v.reservado) throw new Error('Há pedidos esperando este produto. Resolva os pedidos antes de dar baixa.');
+  v.lotes = v.lotes.filter((l) => l.ate !== ate); v.estoque -= n;
+  registrar('perda', { pid, vid: v.id, nome: p.nome, varNome: v.nome }, -n, diasPara(ate) < 0 ? 'Venceu' : 'Retirado antes de vencer');
+  salvar('produtos', 'movimentos'); return n;
 }
 
 /* ---------- Catálogo ---------- */
@@ -88,7 +161,8 @@ export const categoria = (id) => S.categorias.find((c) => c.id === id);
 export const catsAtivas = () => S.categorias.filter((c) => c.ativo);
 export const noAr = (p) => !!p && p.ativo && !!categoria(p.cat)?.ativo;
 export const vitrine = () => S.produtos.filter(noAr);
-export const livre = (v) => Math.max(0, v.estoque - v.reservado);
+// O que já venceu continua na prateleira até dar baixa, mas não pode ser vendido.
+export const livre = (v) => Math.max(0, v.estoque - v.reservado - vencidos(v));
 export const disponivel = (p) => p.vars.reduce((t, v) => t + livre(v), 0);
 export const precoPix = (c) => Math.round(c * (1 - S.loja.descPix / 100));
 export function acharVar(pid, vid) { const p = produto(pid); return { p, v: p?.vars.find((x) => x.id === vid || x.id === `${pid}-${vid}`) }; }
@@ -231,14 +305,15 @@ export function linhas() {
   });
 }
 export function aplicarCupom(txt) {
-  if (String(txt).trim().toUpperCase() !== CUPOM.codigo) throw new ErroCampo('cupom', 'Este cupom não existe. Confira as letras.');
-  S.cupom = CUPOM.codigo; salvar('cupom');
+  if (!S.loja.cupomAtivo || String(txt).trim().toUpperCase() !== S.loja.cupomCodigo) throw new ErroCampo('cupom', 'Este cupom não existe. Confira as letras.');
+  S.cupom = S.loja.cupomCodigo; salvar('cupom');
 }
+export const cupomVale = () => !!S.cupom && S.loja.cupomAtivo && S.cupom === S.loja.cupomCodigo;
 export function tirarCupom() { S.cupom = null; salvar('cupom'); }
 export function resumo(entregaId) {
   const ls = linhas().filter((l) => l.p && l.v);
   const subtotal = ls.reduce((t, l) => t + l.p.preco * l.qtd, 0);
-  const desconto = S.cupom ? Math.round(subtotal * CUPOM.pct / 100) : 0;
+  const desconto = cupomVale() ? Math.round(subtotal * S.loja.cupomPct / 100) : 0;
   const base = subtotal - desconto;
   const e = entregaId ? opcoesEntrega(base).find((x) => x.id === entregaId) : null;
   const frete = e ? e.preco : 0;
@@ -301,7 +376,7 @@ export function confirmarPedido({ contato, endereco, entregaId }) {
     cod: codigo(), em: agora(), contaId: cliente()?.id || null, cliente: { ...contato },
     endereco: entregaId === 'retirada' ? null : { ...endereco }, entrega: { id: r.entrega.id, nome: r.entrega.nome, preco: r.entrega.preco },
     itens: ls.map((l) => ({ pid: l.pid, vid: l.vid, nome: l.p.nome, varNome: l.v.nome, preco: l.p.preco, foto: l.p.fotos[0], pos: l.p.pos, qtd: l.qtd })),
-    cupom: S.cupom, desconto: r.desconto, pagamento: { metodo: 'pix', status: 'pendente' }, status: 'aguardando',
+    cupom: cupomVale() ? S.cupom : null, desconto: r.desconto, pagamento: { metodo: 'pix', status: 'pendente' }, status: 'aguardando',
     envio: { status: 'esperando', rastreio: '' }, historico: [{ status: 'aguardando', em: agora() }], separados: [],
   };
   S.pedidos.unshift(p);
@@ -321,7 +396,7 @@ export function pagar(cod, metodo, resultado) {
     p.pagamento.descPix = S.loja.descPix;
     p.itens.forEach((i) => {
       const { v } = acharVar(i.pid, i.vid);
-      if (v) { v.estoque -= i.qtd; v.reservado -= i.qtd; }
+      if (v) { i.lotes = sairDoEstoque(v, i.qtd); v.reservado -= i.qtd; }
       registrar('site', i, -i.qtd, `Pedido ${p.cod}`);
     });
     mudar(p, 'pago');
@@ -337,7 +412,7 @@ export function cancelar(cod, { porCliente = false, devolver = true } = {}) {
     const { v } = acharVar(i.pid, i.vid);
     if (!pago) { if (v) v.reservado = Math.max(0, v.reservado - i.qtd); return; }
     if (!devolver) return;
-    if (v) v.estoque += i.qtd;
+    if (v) { v.estoque += i.qtd; (i.lotes || []).forEach((l) => porLote(v, l.ate, l.qtd, l.exemplo)); }
     registrar('devolucao', i, i.qtd, `Pedido ${p.cod}`);
   });
   p.pagamento.status = pago ? 'reembolsado' : 'nao_pago';
@@ -375,14 +450,14 @@ export function comprarDeNovo(cod) {
 }
 
 /* ---------- Estoque e cadastro (dona) ---------- */
-export function movimentar(pid, vid, tipo, qtd, obs) {
+export function movimentar(pid, vid, tipo, qtd, obs, validade) {
   const n = Math.floor(Number(qtd));
   if (!(n > 0)) throw new ErroCampo('qtd', 'Digite uma quantidade maior que zero.');
   const { p, v } = acharVar(pid, vid);
   if (!v) throw new ErroCampo('vid', 'Escolha uma opção do produto.');
-  if (tipo !== 'entrada' && n > livre(v)) throw new ErroCampo('qtd', `Só há ${livre(v)} livre${livre(v) === 1 ? '' : 's'} para dar baixa.${v.reservado ? ` Outras ${v.reservado} estão reservadas em pedidos.` : ''}`);
+  if (tipo !== 'entrada' && n > livre(v)) throw new ErroCampo('qtd', `Só há ${livre(v)} livre${livre(v) === 1 ? '' : 's'} para dar baixa.${v.reservado ? ` Outras ${v.reservado} estão reservadas em pedidos.` : ''}${vencidos(v) ? ` ${vencidos(v)} já venceram: dê baixa em Validade.` : ''}`);
   const sinal = tipo === 'entrada' ? n : -n;
-  v.estoque += sinal;
+  if (tipo === 'entrada') { const ate = lerValidade(validade); v.estoque += n; porLote(v, ate, n); } else sairDoEstoque(v, n);
   registrar(tipo, { pid, vid: v.id, nome: p.nome, varNome: v.nome }, sinal, String(obs || '').trim());
   S.movimentos[0].valor = tipo === 'loja' ? n * p.preco : 0;
   salvar('produtos', 'movimentos');
@@ -410,7 +485,8 @@ export function salvarProduto(d, id) {
   p.vars = ops.map((o) => {
     const velha = p.vars.find((v) => v.id === o.id);
     if (velha) return { ...velha, nome: o.nome.trim() };
-    const v = { id: `${p.id}-${uid()}`, nome: o.nome.trim(), estoque: Math.max(0, Math.floor(+o.estoque || 0)), reservado: 0, cor: null };
+    const v = { id: `${p.id}-${uid()}`, nome: o.nome.trim(), estoque: Math.max(0, Math.floor(+o.estoque || 0)), reservado: 0, cor: null, lotes: [] };
+    porLote(v, /^20\d\d-\d\d-\d\d$/.test(o.validade) ? o.validade : '', v.estoque);
     novas.push(v); return v;
   });
   try { salvar('produtos'); } catch (e) { S.produtos = antes; salvar('produtos'); throw e; }
@@ -419,6 +495,39 @@ export function salvarProduto(d, id) {
   return p;
 }
 export function ligarProduto(id) { const p = produto(id); p.ativo = !p.ativo; salvar('produtos'); return p; }
+export function excluirProduto(id) {
+  const p = produto(id);
+  if (p.vars.some((v) => v.reservado)) throw new Error('Este produto está reservado em um pedido. Resolva o pedido antes de excluir.');
+  S.produtos = S.produtos.filter((x) => x !== p);
+  const sem = (l) => l.filter((x) => x !== id);
+  S.favoritos = sem(S.favoritos); S.vistos = sem(S.vistos); S.contas.forEach((c) => { c.favoritos = sem(c.favoritos); });
+  const orfaos = S.reels.filter((r) => r.pid === id); S.reels = S.reels.filter((r) => r.pid !== id);
+  salvar('produtos', 'favoritos', 'vistos', 'contas', 'reels');
+  return { p, orfaos };
+}
+export function excluirCategoria(id, para) {
+  const ps = S.produtos.filter((p) => p.cat === id);
+  if (S.categorias.length < 2) throw new Error('A loja precisa de pelo menos uma categoria.');
+  if (ps.length && (!categoria(para) || para === id)) throw new ErroCampo('para', 'Escolha para onde vão os produtos.');
+  ps.forEach((p) => { p.cat = para; });
+  S.categorias = S.categorias.filter((c) => c.id !== id);
+  salvar('produtos', 'categorias');
+}
+
+/* ---------- Reels ---------- */
+export const reel = (id) => S.reels.find((r) => r.id === id);
+export const reelsNoAr = () => S.reels.filter((r) => r.ativo && noAr(produto(r.pid)));
+export function salvarReel(d, id) {
+  if (!produto(d.pid)) throw new ErroCampo('pid', 'Escolha um produto.');
+  const antes = structuredClone(S.reels); let r = reel(id);
+  if (!r) { r = { id: d.id, video: null, local: false, capa: null }; S.reels.unshift(r); }
+  Object.assign(r, { pid: d.pid, texto: String(d.texto || '').trim(), ativo: !!d.ativo }, d.capa && { capa: d.capa, local: true, video: null });
+  try { salvar('reels'); } catch (e) { S.reels = antes; salvar('reels'); throw e; }
+  return r;
+}
+export function ligarReel(id) { const r = reel(id); r.ativo = !r.ativo; salvar('reels'); return r; }
+export function excluirReel(id) { const r = reel(id); S.reels = S.reels.filter((x) => x !== r); salvar('reels'); return r; }
+export const novoId = () => 'r-' + uid();
 export function salvarCategoria(d, id) {
   exigir(d, [['nome', 'Dê um nome à categoria.']]);
   const nome = d.nome.trim();
@@ -434,18 +543,32 @@ export function ligarCategoria(id) { const c = categoria(id); c.ativo = !c.ativo
 export function salvarLoja(d) {
   exigir(d, [['nome', 'Digite o nome da loja.'], regraTel, ['endereco', 'Digite o endereço.'], ['cidade', 'Digite a cidade.']]);
   const novo = {};
-  for (const k of ['freteGratis', 'freteEconomico', 'freteRapido']) {
-    novo[k] = paraCentavos(d[k]);
-    if (String(d[k]).trim() === '' || !(novo[k] >= 0)) throw new ErroCampo(k, 'Digite um valor em reais, como 14,90.');
-  }
-  novo.descPix = Number(d.descPix);
-  if (!(novo.descPix >= 0 && novo.descPix <= 50) || d.descPix === '') throw new ErroCampo('descPix', 'Digite um número entre 0 e 50.');
   novo.estoqueBaixo = Math.floor(Number(d.estoqueBaixo));
   if (!(novo.estoqueBaixo >= 0)) throw new ErroCampo('estoqueBaixo', 'Digite um número, como 3.');
   for (const k of ['nome', 'tel', 'instagram', 'endereco', 'cidade', 'horario', 'aviso']) novo[k] = String(d[k] || '').trim();
   Object.assign(S.loja, novo);
   salvar('loja');
 }
+
+const reaisOuErro = (d, k) => { const v = paraCentavos(d[k]); if (String(d[k]).trim() === '' || !(v >= 0)) throw new ErroCampo(k, 'Digite um valor em reais, como 14,90.'); return v; };
+const pctOuErro = (d, k, min, max) => { const v = Math.round(Number(d[k])); if (d[k] === '' || !(v >= min && v <= max)) throw new ErroCampo(k, `Digite um número entre ${min} e ${max}.`); return v; };
+export function salvarFrete(d) {
+  const novo = Object.fromEntries(['freteGratis', 'freteEconomico', 'freteRapido'].map((k) => [k, reaisOuErro(d, k)]));
+  novo.descPix = pctOuErro(d, 'descPix', 0, 50);
+  Object.assign(S.loja, novo); salvar('loja');
+}
+export function salvarCupom(d) {
+  const codigo = String(d.cupomCodigo || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{3,20}$/.test(codigo)) throw new ErroCampo('cupomCodigo', 'Use de 3 a 20 letras e números, sem espaço.');
+  Object.assign(S.loja, { cupomPct: pctOuErro(d, 'cupomPct', 1, 70), cupomCodigo: codigo, cupomAtivo: !!d.cupomAtivo }); salvar('loja');
+}
+export function salvarMeta(d) { S.loja.meta = reaisOuErro(d, 'meta'); salvar('loja'); }
+export const precoPromo = (p, pct) => Math.round((p.de || p.preco) * (1 - pct / 100));
+export function fazerPromocao(pid, pct) {
+  const n = pctOuErro({ pct }, 'pct', 1, 70); const p = produto(pid); const cheio = p.de || p.preco;
+  p.preco = precoPromo(p, n); p.de = cheio; salvar('produtos'); return p;
+}
+export function tirarPromocao(pid) { const p = produto(pid); if (p.de) { p.preco = p.de; p.de = null; salvar('produtos'); } return p; }
 
 /* ---------- Números do painel ---------- */
 const pagoEm = (p) => p.historico.find((h) => h.status === 'pago')?.em;
@@ -458,6 +581,40 @@ export function vendasPorDia(n = 14) {
     return { dia: ini, qtd: ps.length, total: ps.reduce((t, p) => t + totais(p).total, 0) };
   });
 }
+const variacao = (a, b) => (b ? Math.round((a / b - 1) * 100) : null);
+function janela(ini, fim) {
+  const dentro = (iso) => { const t = new Date(iso); return t >= ini && t < fim; };
+  const pagos = S.pedidos.filter((p) => p.pagamento.status === 'aprovado' && pagoEm(p) && dentro(pagoEm(p)));
+  const total = pagos.reduce((t, p) => t + totais(p).total, 0);
+  return { pagos, total, valorItens: pagos.reduce((t, p) => t + totais(p).subtotal, 0), qtd: pagos.length, ticket: pagos.length ? Math.round(total / pagos.length) : 0, itens: pagos.reduce((t, p) => t + p.itens.reduce((q, i) => q + i.qtd, 0), 0), dentro };
+}
+// Tudo o que a tela Números mostra, dos últimos N dias e comparado com os N dias anteriores
+export function relatorio(dias) {
+  const fim = inicioDoDia(); fim.setDate(fim.getDate() + 1);
+  const ini = new Date(fim); ini.setDate(ini.getDate() - dias); const antes = new Date(ini); antes.setDate(antes.getDate() - dias);
+  const a = janela(ini, fim); const b = janela(antes, ini); const serie = vendasPorDia(dias * 2);
+  const saida = new Map(S.produtos.map((p) => [p.id, { p, qtd: 0, valor: 0 }]));
+  const soma = (pid, q, v) => { const s = saida.get(pid); if (s) { s.qtd += q; s.valor += v; } };
+  a.pagos.forEach((p) => p.itens.forEach((i) => soma(i.pid, i.qtd, i.preco * i.qtd)));
+  S.movimentos.filter((m) => m.tipo === 'loja' && a.dentro(m.em)).forEach((m) => soma(m.pid, -m.qtd, m.valor || 0));
+  const todos = [...saida.values()]; const unidades = todos.reduce((t, s) => t + s.qtd, 0);
+  const mais = todos.filter((s) => s.qtd).sort((x, y) => y.qtd - x.qtd || y.valor - x.valor).map((s) => ({ ...s, pct: Math.round((s.qtd / unidades) * 100), dura: Math.floor(disponivel(s.p) / (s.qtd / dias)) }));
+  const menos = todos.filter((s) => noAr(s.p) && disponivel(s.p)).sort((x, y) => x.qtd - y.qtd || disponivel(y.p) * y.p.preco - disponivel(x.p) * x.p.preco).map((s) => ({ ...s, parado: disponivel(s.p) * s.p.preco }));
+  const conta = (f) => a.pagos.reduce((m, p) => { const k = f(p); m[k] = (m[k] || 0) + 1; return m; }, {});
+  const cats = S.categorias.map((c) => ({ c, valor: todos.filter((s) => s.p.cat === c.id).reduce((t, s) => t + s.valor, 0), qtd: todos.filter((s) => s.p.cat === c.id).reduce((t, s) => t + s.qtd, 0) })).sort((x, y) => y.valor - x.valor);
+  const semana = Array.from({ length: 7 }, (_, d) => ({ d, total: a.pagos.filter((p) => new Date(pagoEm(p)).getDay() === d).reduce((t, p) => t + totais(p).total, 0), qtd: a.pagos.filter((p) => new Date(pagoEm(p)).getDay() === d).length }));
+  const jaComprou = new Set(S.pedidos.filter((p) => p.pagamento.status === 'aprovado' && pagoEm(p) && new Date(pagoEm(p)) < ini).map((p) => p.cliente.email));
+  const quem = [...new Set(a.pagos.map((p) => p.cliente.email))];
+  const cancelados = S.pedidos.filter((p) => p.status === 'cancelado' && a.dentro(p.historico.at(-1).em)).length;
+  const comEntrega = a.pagos.filter((p) => p.entrega.id !== 'retirada');
+  return {
+    dias, ...a, antes: b, serie: serie.slice(dias), serieAntes: serie.slice(0, dias), var: { total: variacao(a.total, b.total), qtd: variacao(a.qtd, b.qtd), ticket: variacao(a.ticket, b.ticket), itens: variacao(a.itens, b.itens) },
+    unidades, mais, menos, cats, semana, pagamento: conta((p) => p.pagamento.metodo), entrega: conta((p) => p.entrega.id),
+    frete: { cobrado: comEntrega.reduce((t, p) => t + p.entrega.preco, 0), gratis: comEntrega.filter((p) => !p.entrega.preco).length, comEntrega: comEntrega.length },
+    pessoas: { novas: quem.filter((e) => !jaComprou.has(e)).length, voltaram: quem.filter((e) => jaComprou.has(e)).length }, cancelados,
+  };
+}
+export function vendasDoMes() { const i = new Date(); i.setDate(1); i.setHours(0, 0, 0, 0); return janela(i, new Date(Date.now() + DIA)).total; }
 export function estoqueBaixo() {
   return S.produtos.filter((p) => p.ativo).flatMap((p) => p.vars.filter((v) => livre(v) <= S.loja.estoqueBaixo).map((v) => ({ p, v }))).sort((a, b) => livre(a.v) - livre(b.v));
 }
