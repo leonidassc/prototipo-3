@@ -95,7 +95,7 @@ export function descobrir() {
     ${ps.map((p, i) => h`<article class="${cx(s.descItem, corCat(p.cat))}">
       <div class="${s.descFoto}">${foto(p.fotos[0], { peq: false, pos: p.pos, alt: p.nome, cedo: i < 1 })}</div>
       <div class="${s.descTexto}"><a class="${s.descCat}" href="#/buscar?cat=${p.cat}">${L.categoria(p.cat).nome}</a><h2><a href="#/produto/${p.id}">${p.nome}</a></h2><p>${p.desc}</p>${preco(p, { grande: true })}
-        <div class="${s.descBtns}">${btn(p.vars.length > 1 ? 'Escolher e comprar' : 'Colocar no carrinho', { a: 'rapido', d: { id: p.id } })}${coracao(p)}</div></div>
+        <div class="${s.descBtns}">${btn(p.vars.length > 1 ? 'Escolher e comprar' : 'Adicionar ao carrinho', { a: 'rapido', d: { id: p.id } })}${coracao(p)}</div></div>
     </article>`)}</div>
     <div class="${s.descSetas}"><button type="button" class="${c.redondo}" data-a="feed" data-n="-1" aria-label="Produto anterior">${ico('cima')}</button><button type="button" class="${c.redondo}" data-a="feed" data-n="1" aria-label="Próximo produto">${ico('baixo')}</button></div>` };
 }
@@ -110,7 +110,7 @@ export function conteudoProduto(p, emPainel) {
   const [a, b] = [L.diasUteis(5), L.diasUteis(8)];
   const comb = (COMBINA[p.id] || L.vitrine().filter((x) => x.cat === p.cat && x.id !== p.id).map((x) => x.id)).map(L.produto).filter((x) => L.noAr(x) && L.disponivel(x)).slice(0, 4);
   const T = emPainel ? 'h2' : 'h1';
-  const botoes = l ? h`${btn('Pôr no carrinho', { a: 'por', d: { id: p.id, vid: vSel.id }, tipo: 'claro' })}${btn('Comprar agora', { a: 'comprar', d: { id: p.id, vid: vSel.id } })}`
+  const botoes = l ? h`${btn('Adicionar ao carrinho', { a: 'por', d: { id: p.id, vid: vSel.id }, tipo: 'claro' })}${btn('Comprar agora', { a: 'comprar', d: { id: p.id, vid: vSel.id } })}`
     : h`<p class="${s.semEstoque}">${n ? 'Esta opção esgotou. Escolha outra acima.' : 'Esgotado no momento.'}</p>${n ? '' : btn('Ver parecidos', { href: `#/buscar?cat=${p.cat}&estoque=1`, tipo: 'claro' })}`;
   return h`<div class="${s.produto}">
     <div class="${s.fotos}" ${p.fotos.length > 1 ? h`tabindex="0" role="group" aria-label="Fotos do produto"` : ''}>${p.fotos.map((f, i) => foto(f, { peq: false, pos: i ? '' : p.pos, alt: i ? `${p.nome}, outra foto` : p.nome, cedo: !i }))}${coracao(p)}${p.fotos.length > 1 ? h`<span class="${s.contaFotos}">${p.fotos.length} fotos</span>` : ''}</div>
