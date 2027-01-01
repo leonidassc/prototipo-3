@@ -2,6 +2,7 @@ import { h, ico, c, cx, btn, foto, reais, cartao, grade, trilho, vazio, preco, c
 import * as L from '../loja.js';
 import { fileira, reelDo } from './reels.js';
 import { COMBINA } from '../dados.js';
+import { usarPontos, convite, faixa, pts } from '../pontos.js';
 import s from '../estilos/loja.module.css';
 const { S } = L;
 
@@ -29,7 +30,7 @@ export function inicio() {
     <section class="${s.capa}">
       <div class="${s.capaFoto}">${foto('capa', { cedo: true, peq: false })}</div>
       <div class="${s.capaTexto}"><h1>Cheguei! E a make chegou junto.</h1><p>Maquiagem, perfume, bolsa e aquele mimo que você não estava procurando.</p>
-        <div>${btn('Ver ofertas', { href: '#/buscar?oferta=1' })}${btn('Descobrir', { href: '#/descobrir', tipo: 'claro' })}</div></div>
+        <div>${btn('Ver todos os produtos', { href: '#/buscar' })}</div></div>
     </section>
     <div class="${s.vantagens}">
       <p>${ico('pix')}<span><b>${S.loja.descPix}% de desconto</b> pagando no Pix</span></p>
@@ -38,6 +39,7 @@ export function inicio() {
     </div>
     ${ofertas.length ? secao('Ofertas do dia', '#/buscar?oferta=1', trilho(ofertas, 'Ofertas do dia')) : ''}
     ${S.loja.cupomAtivo ? h`<button type="button" class="${s.cupom}" data-a="cupomRapido">${ico('etiqueta')}<span><b>${S.loja.cupomPct}% de desconto</b> com o cupom ${S.loja.cupomCodigo}</span><em>${L.cupomVale() ? 'Cupom ativo' : 'Usar cupom'}</em></button>` : ''}
+    ${faixa()}
     ${L.reelsNoAr().length ? secao('Reels da loja', '#/reels', fileira()) : ''}
     ${secao('Achadinhos por preço', null, h`<div class="${s.faixas}">${faixas.map(([f, t, cor]) => { const n = L.buscar({ faixa: f }).length; return n ? h`<a class="${c['cor-' + cor]}" href="#/buscar?faixa=${f}"><b>${t}</b><span>${plural(n, 'produto', 'produtos')}</span></a>` : ''; })}</div>`)}
     ${secao('Acabou de chegar', '#/buscar?ord=novos', grade(novos))}
@@ -53,7 +55,6 @@ export const url = (q, muda = {}) => { const p = new URLSearchParams(Object.entr
 function filtros(q, id) {
   const radio = (nome, ops) => ops.map(([v, t]) => h`<label class="${c.marcar}"><input type="radio" name="${nome}" value="${v}" ${(q[nome] || '') === v ? h`checked` : ''}><span>${t}</span></label>`);
   return h`<form class="${s.filtros}" data-f="filtros" id="${id}">
-    <fieldset><legend>Categoria</legend>${radio('cat', [['', 'Todas'], ...L.catsAtivas().map((k) => [k.id, k.nome])])}</fieldset>
     <fieldset><legend>Preço</legend>${radio('faixa', FAIXAS)}</fieldset>
     <fieldset><legend>Mostrar só</legend>
       <label class="${c.marcar}"><input type="checkbox" name="oferta" value="1" ${q.oferta ? h`checked` : ''}><span>Em oferta</span></label>
@@ -81,7 +82,7 @@ export function catalogo({ q }) {
 }
 export function soResultados(q) { const r = $('[data-res]'); if (r) r.innerHTML = resultados(q); }
 acoes.abrirFiltros = () => painel('Filtrar', filtros(nav.tela.q, 'filtros-painel'));
-formularios.filtros = (d) => { fecharPainel(); nav.ir(url({ q: nav.tela.q.q, ord: nav.tela.q.ord, cat: d.cat, faixa: d.faixa, oferta: d.oferta, estoque: d.estoque }), true); };
+formularios.filtros = (d) => { fecharPainel(); nav.ir(url({ q: nav.tela.q.q, ord: nav.tela.q.ord, cat: nav.tela.q.cat, faixa: d.faixa, oferta: d.oferta, estoque: d.estoque }), true); };
 
 /* ---------- Descobrir ---------- */
 export function descobrir() {
@@ -123,7 +124,7 @@ export function conteudoProduto(p, emPainel) {
       ${l && l <= S.loja.estoqueBaixo ? h`<p class="${s.poucas}">${l === 1 ? 'Última unidade' : `Últimas ${l} unidades`} em estoque</p>` : ''}
       <div class="${s.comprar}">${botoes}</div>
       ${reelDo(p.id) ? h`<a class="${s.verReel}" href="#/reels/${reelDo(p.id).id}">${ico('video')}Ver em vídeo</a>` : ''}
-      <ul class="${s.promessas}"><li>${ico('caminhao')}<span>Chega entre <b>${data(a)}</b> e <b>${data(b)}</b> na entrega econômica</span></li><li>${ico('loja')}<span>Retire grátis na ${S.loja.endereco}</span></li><li>${ico('repetir')}<span><a href="#/trocas">Troca em até 7 dias</a></span></li></ul>
+      <ul class="${s.promessas}"><li>${ico('caminhao')}<span>Chega entre <b>${data(a)}</b> e <b>${data(b)}</b> na entrega econômica</span></li><li>${ico('loja')}<span>Retire grátis na ${S.loja.endereco}</span></li>${S.loja.fielAtivo ? h`<li>${ico('presente')}<span><a href="#/fidelidade">Vale ${pts(L.pontosDe(p.preco))}</a> comprando com conta</span></li>` : ''}<li>${ico('repetir')}<span><a href="#/trocas">Troca em até 7 dias</a></span></li></ul>
       <div class="${s.sobre}"><h3>Sobre o produto</h3><p>${p.desc}</p>${p.detalhes?.length ? h`<ul>${p.detalhes.map((d) => h`<li>${d}</li>`)}</ul>` : ''}<p class="${s.nota}">Produto fictício. A foto é ilustrativa.</p></div>
     </div>
     ${comb.length ? h`<div class="${s.combina}"><h3>Combina com este</h3>${trilho(comb, 'Combina com este')}</div>` : ''}
@@ -173,9 +174,9 @@ export function carrinho() {
         <a href="#/produto/${l.pid}" tabindex="-1" aria-hidden="true">${l.p ? foto(l.p.fotos[0], { pos: l.p.pos }) : ''}</a>
         <div><h2><a href="#/produto/${l.pid}">${l.p?.nome || 'Produto removido'}</a></h2><p>${l.v ? `${l.p.tipo}: ${l.v.nome}` : ''}</p>${l.erro ? h`<p class="${s.itemErro}">${ico('alerta')}${l.erro}</p>` : ''}</div>
         ${l.p ? h`<b>${reais(l.p.preco * l.qtd)}</b>` : ''}
-        <div class="${s.itemQtd}">${qtdBtn(l)}<button type="button" class="${c.link}" data-a="tirar" data-vid="${l.vid}">Remover</button></div></li>`)}</ul></div>
-    <aside class="${cx(c.caixa, s.resumo)}"><h2>Resumo</h2>${formCupom()}${contas(r, { semFrete: true })}
-      <p class="${s.pixDica}">${ico('pix')}No Pix fica <b>${reais(L.precoPix(r.base))}</b> mais a entrega</p>
+        <div class="${s.itemQtd}">${qtdBtn(l)}<button type="button" class="${c.link}" data-a="tirar" data-vid="${l.vid}">Remover</button></div></li>`)}</ul><div class="${s.conviteCarrinho}">${convite(r.liquido, { depois: 'checkout' })}</div></div>
+    <aside class="${cx(c.caixa, s.resumo)}"><h2>Resumo</h2>${formCupom()}${usarPontos(r)}${contas(r, { semFrete: true })}
+      <p class="${s.pixDica}">${ico('pix')}No Pix fica <b>${reais(L.precoPix(r.liquido))}</b> mais a entrega</p>
       <p class="${s.nota}">Os produtos só ficam separados para você depois de confirmar o pedido.</p>
       <div class="${s.fixo}" data-fixo><p><span>Total</span><b>${reais(r.total)}</b></p>${ruim ? btn('Ajuste os itens acima', { desligado: true }) : btn('Continuar', { href: '#/checkout/contato' })}</div></aside></div>` };
 }

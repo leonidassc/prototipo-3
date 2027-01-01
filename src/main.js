@@ -1,5 +1,5 @@
 import './estilos/base.css';
-import { h, ico, c, cx, $, $$, acoes, formularios, nav, foto, reais, btn, toast, fecharPainel, confirmar, mostrarErro, corCat } from './ui.js';
+import { h, ico, c, cx, $, $$, acoes, formularios, nav, foto, reais, btn, toast, fecharPainel, confirmar, mostrarErro, corCat, filtrar, fecharAchados } from './ui.js';
 import * as L from './loja.js';
 import * as Loja from './paginas/loja.js';
 import * as Check from './paginas/checkout.js';
@@ -20,7 +20,7 @@ const ROTAS = [
   [/^\/checkout\/(?<passo>\w+)$/, Check.etapa], [/^\/pagar\/(?<cod>[\w-]+)$/, Check.pagamento], [/^\/confirmado\/(?<cod>[\w-]+)$/, Check.confirmado],
   [/^\/perfil$/, Conta.perfil], [/^\/entrar$/, Conta.entrar], [/^\/criar-conta$/, Conta.criar], [/^\/pedidos$/, Conta.pedidos], [/^\/pedido\/(?<cod>[\w-]+)$/, Conta.pedido],
   [/^\/enderecos$/, Conta.enderecos], [/^\/dados$/, Conta.dados], [/^\/acompanhar(?:\/(?<cod>[^/]+))?$/, Conta.acompanhar],
-  [/^\/trocas$/, Conta.trocas], [/^\/privacidade$/, Conta.privacidade], [/^\/contato$/, Conta.contato],
+  [/^\/fidelidade$/, Conta.fidelidade], [/^\/trocas$/, Conta.trocas], [/^\/privacidade$/, Conta.privacidade], [/^\/contato$/, Conta.contato],
   [/^\/dona$/, Dona.inicio, 1], [/^\/dona\/numeros$/, Dona.numeros, 1], [/^\/dona\/promocoes$/, Dona.promocoes, 1], [/^\/dona\/pedidos$/, Dona.pedidos, 1], [/^\/dona\/pedido\/(?<cod>[\w-]+)$/, Dona.pedido, 1], [/^\/dona\/produtos$/, Dona.produtos, 1],
   [/^\/dona\/categorias$/, Dona.categorias, 1], [/^\/dona\/categoria\/(?<id>[\w-]+)$/, Dona.categoria, 1], [/^\/dona\/reels$/, Dona.reels, 1], [/^\/dona\/estoque$/, Dona.estoque, 1], [/^\/dona\/balcao$/, Dona.balcao, 1], [/^\/dona\/clientes$/, Dona.clientes, 1], [/^\/dona\/loja$/, Dona.dadosLoja, 1],
 ];
@@ -39,8 +39,8 @@ function resolver({ cam, q }) {
 /* ---------- Molduras ---------- */
 const selo = (n, tipo) => h`<em data-selo="${tipo}" ${n ? '' : h`hidden`}>${n}</em>`;
 const campoBusca = (q) => h`<form class="${m.busca}" role="search" data-f="busca">${ico('busca')}<input type="search" name="q" data-busca data-k="busca" value="${q || ''}" placeholder="Buscar batom, perfume, bolsa" aria-label="Buscar produtos" autocomplete="off" enterkeyhint="search"><div class="${m.sugestoes}" data-sugestoes hidden></div></form>`;
-const rodape = () => h`<footer class="${m.rodape}"><div><nav aria-label="Ajuda"><a href="#/acompanhar">Acompanhar pedido</a><a href="#/trocas">Trocas</a><a href="#/privacidade">Privacidade</a><a href="#/contato">Contato</a><a href="#/dona">Painel da dona</a></nav>
-  <p>${S.loja.nome} ${S.loja.endereco}, ${S.loja.cidade}</p><p><b>Protótipo: nenhuma compra é real</b></p><button type="button" class="${c.link}" data-a="reiniciar">Reiniciar demonstração</button></div></footer>`;
+const rodape = (semLinks) => h`<footer class="${m.rodape}"><div>${semLinks ? '' : h`<nav aria-label="Ajuda"><a href="#/acompanhar">Acompanhar pedido</a>${S.loja.fielAtivo ? h`<a href="#/fidelidade">Plano fidelidade</a>` : ''}<a href="#/trocas">Trocas</a><a href="#/privacidade">Privacidade</a><a href="#/contato">Contato</a><a href="#/dona">Painel da dona</a></nav>`}
+  <p>${S.loja.nome} ${S.loja.endereco}, ${S.loja.cidade}</p></div></footer>`;
 const itemBarra = (href, i, t, on, extra) => h`<a href="${href}" ${on ? h`aria-current="page"` : ''}><span>${ico(i)}${extra}</span>${t}</a>`;
 
 const voltarPc = () => h`<button type="button" class="${m.voltarPc}" data-a="voltar">${ico('voltar')}Voltar</button>`;
@@ -60,19 +60,18 @@ function molduraLoja(t, q) {
     ${t.topo === 'checkout' ? '' : h`<nav class="${m.cats}" aria-label="Seções da loja"><a href="#/descobrir" ${aba === 'descobrir' ? h`aria-current="page"` : ''}>Descobrir</a>${L.reelsNoAr().length ? h`<a href="#/reels" ${aba === 'reels' ? h`aria-current="page"` : ''}>Reels</a>` : ''}${L.catsAtivas().map((k) => h`<a href="#/buscar?cat=${k.id}" class="${corCat(k.id)}" ${q.cat === k.id ? h`aria-current="page"` : ''}>${k.nome}</a>`)}<a href="#/buscar?oferta=1" ${q.oferta && !q.cat ? h`aria-current="page"` : ''}>Ofertas</a></nav>`}
   </header>
   <main id="conteudo" class="${cx(m.principal, t.semRodape && m.cheio)}" tabindex="-1">${['inicio', 'nenhum'].includes(t.topo) ? '' : voltarPc()}${t.html}</main>
-  ${t.semRodape ? '' : rodape()}
+  ${t.semRodape ? '' : rodape(t.titulo === 'Perfil')}
   ${t.layout === 'checkout' ? '' : h`<nav class="${m.barra}" aria-label="Menu principal">${itemBarra('#/', 'inicio', 'Início', aba === 'inicio')}${itemBarra('#/buscar', 'busca', 'Buscar', aba === 'buscar')}${itemBarra('#/favoritos', 'coracao', 'Favoritos', aba === 'favoritos', selo(L.favoritos().length, 'fav'))}${itemBarra('#/carrinho', 'carrinho', 'Carrinho', aba === 'carrinho', selo(L.qtdCarrinho(), 'carrinho'))}${itemBarra('#/perfil', 'perfil', 'Perfil', aba === 'perfil')}</nav>`}`;
 }
 function molduraDona(t) {
   const casa = t.aba === 'inicio';
   const n = S.pedidos.filter((p) => ['pago', 'separando'].includes(p.status)).length;
-  const it = [['', 'inicio', 'Início', 'inicio'], ['/pedidos', 'pedidos', 'Pedidos', 'pedidos'], ['/numeros', 'numeros', 'Números', 'numeros'], ['/produtos', 'caixa', 'Produtos', 'produtos']];
-  const link = ([u, i, r, a], cel) => itemBarra('#/dona' + u, i, r, t.aba === a || (cel === true && a === 'produtos' && t.aba === 'estoque'), a === 'pedidos' ? selo(n, 'dona') : '');
+  const it = [['', 'inicio', 'Início', 'inicio'], ['/pedidos', 'pedidos', 'Pedidos', 'pedidos'], ['/produtos', 'caixa', 'Produtos', 'produtos'], ['/estoque', 'estoque', 'Estoque', 'estoque']];
+  const link = ([u, i, r, a]) => itemBarra('#/dona' + u, i, r, t.aba === a, a === 'pedidos' ? selo(n, 'dona') : '');
   return h`<a class="pular" href="#conteudo" data-pular>Pular para o conteúdo</a><div class="${m.dona}">
-    <aside class="${m.menuDona}"><a href="#/dona" class="${m.marca}"><img src="./logo.png" alt="" width="48" height="48"><b>Minha loja</b></a><nav aria-label="Painel da dona">${it.slice(0, 2).map((x) => link(x))}${link(['/balcao', 'carrinho', 'Venda no balcão', 'balcao'])}${it.slice(2).map((x) => link(x))}${link(['/estoque', 'estoque', 'Estoque', 'estoque'])}${link(['/promocoes', 'etiqueta', 'Promoções e frete', 'promocoes'])}${link(['/reels', 'video', 'Reels', 'reels'])}${link(['/clientes', 'gente', 'Clientes', 'clientes'])}${link(['/loja', 'loja', 'Dados da loja', 'loja'])}</nav><div>${itemBarra('#/', 'olho', 'Ver a loja')}<button type="button" data-a="sairDona"><span>${ico('sair')}</span>Sair</button></div></aside>
-    <div class="${m.corpoDona}"><header class="${m.topoDona}">${casa ? h`<img src="./logo.png" alt="" width="40" height="40"><p>Painel da dona</p>` : h`<button type="button" class="${c.redondo}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button><p aria-hidden="true">${t.titulo}</p>`}<a href="#/">Ver a loja</a></header><main id="conteudo" tabindex="-1">${casa ? '' : voltarPc()}${t.html}</main>
-    <footer class="${m.rodapeDona}"><b>Protótipo: nenhuma compra é real</b><button type="button" class="${c.link}" data-a="reiniciar">Reiniciar demonstração</button></footer></div>
-    <nav class="${cx(m.barra, m.barraDona)}" aria-label="Menu do painel">${it.map((x) => link(x, true))}<button type="button" data-a="maisDona" ${['balcao', 'clientes', 'loja', 'promocoes', 'reels'].includes(t.aba) ? h`aria-current="page"` : ''}><span>${ico('grade')}</span>Mais</button></nav></div>`;
+    <aside class="${m.menuDona}"><a href="#/dona" class="${m.marca}"><img src="./logo.png" alt="" width="48" height="48"><b>Minha loja</b></a><nav aria-label="Painel da dona">${it.slice(0, 2).map((x) => link(x))}${link(['/balcao', 'carrinho', 'Venda no balcão', 'balcao'])}${it.slice(2).map((x) => link(x))}${link(['/promocoes', 'etiqueta', 'Promoções e frete', 'promocoes'])}${link(['/reels', 'video', 'Reels', 'reels'])}${link(['/numeros', 'numeros', 'Números', 'numeros'])}${link(['/clientes', 'gente', 'Clientes', 'clientes'])}${link(['/loja', 'loja', 'Dados da loja', 'loja'])}</nav><div>${itemBarra('#/', 'olho', 'Ver a loja')}<button type="button" data-a="sairDona"><span>${ico('sair')}</span>Sair</button></div></aside>
+    <div class="${cx(m.corpoDona, t.cheia && m.telaCheia, t.junta && m.junta)}"><header class="${m.topoDona}">${casa ? h`<img src="./logo.png" alt="" width="40" height="40"><p>Painel da dona</p>` : h`<button type="button" class="${c.redondo}" data-a="voltar" aria-label="Voltar">${ico('voltar')}</button><p aria-hidden="true">${t.titulo}</p>`}<a href="#/">Ver a loja</a></header><main id="conteudo" tabindex="-1">${casa ? '' : voltarPc()}${t.html}</main></div>
+    <nav class="${cx(m.barra, m.barraDona)}" aria-label="Menu do painel">${it.map(link)}<button type="button" data-a="maisDona" ${['balcao', 'numeros', 'clientes', 'loja', 'promocoes', 'reels'].includes(t.aba) ? h`aria-current="page"` : ''}><span>${ico('grade')}</span>Mais</button></nav></div>`;
 }
 
 /* ---------- Desenho ---------- */
@@ -178,6 +177,7 @@ function mudou() {
   fecharPainel();
   desenhar();
   const u = lerUrl(); if (u.cam.startsWith('/produto/') && grande.matches && L.produto(u.cam.split('/')[2])) L.marcarVisto(u.cam.split('/')[2]);
+  if (!u.cam.startsWith('/dona')) L.registrarVisita();
   anterior = location.hash || '#/';
 }
 history.scrollRestoration = 'manual';
@@ -204,6 +204,7 @@ let tQuadro; document.addEventListener('scroll', (e) => { if (e.target.dataset &
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click', async (e) => {
+  const acha = e.target.closest('[data-acha]'); fecharAchados(acha); if (e.target.matches('[role=combobox]')) filtrar(e.target, true);
   const pular = e.target.closest('[data-pular]');
   if (pular) { e.preventDefault(); $('#conteudo').focus(); return; }
   const link = e.target.closest('a[href^="#/"]');
@@ -225,7 +226,9 @@ document.addEventListener('change', (e) => {
   const t = e.target; const d = t.dataset;
   if ('pct' in d) Dona.mexeuPromo(t);
   else if (d.opcao) { Loja.escolher(d.opcao, t.value); desenhar({ manter: true }); }
+  else if ('usaPontos' in d) { L.usarPontos(t.checked); desenhar({ manter: true }); }
   else if (d.metodo) Check.trocarMetodo(d.metodo, t.value);
+  else if (t.closest('[data-vezes]')) Check.trocarParcelas(t.closest('[data-vezes]').dataset.vezes, t.value);
   else if ('ordem' in d) ir(Loja.url(nav.tela.q, { ord: t.value }), true);
   else if (d.separar) { L.marcarSeparado(d.separar, t.value); desenhar({ manter: true }); }
   else if ('arquivo' in d) Dona.receberArquivo(t);
@@ -239,15 +242,17 @@ const mascaras = {
 let espera;
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.hasAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`[data-erro="${t.name}"]`, t.form); if (er) er.textContent = ''; }
+  if (t.hasAttribute('aria-invalid') || (t.type === 'radio' && t.form)) { t.removeAttribute('aria-invalid'); const er = $(`[data-erro="${t.name}"]`, t.form); if (er) er.textContent = ''; }
   if (t.dataset.mascara && t.selectionStart === t.value.length) {
     t.value = mascaras[t.dataset.mascara](t.value.replace(/\D/g, ''));
     if (t.dataset.mascara === 'cep' && t.value.startsWith('14730')) { const cid = $('[name=cidade]', t.form); if (cid && !cid.value) cid.value = 'Monte Azul Paulista'; }
   }
   if (t.id === 'f-pct') Dona.mexeuPromo(t);
+  if (t.form?.dataset.f === 'balcao') Dona.contaVenda(t.form);
   if ('busca' in t.dataset) {
     if (nav.tela.cam === '/buscar') { nav.tela.q = { ...nav.tela.q, q: t.value.trim() }; trocarUrl(Loja.url(nav.tela.q)); Loja.soResultados(nav.tela.q); } else sugerir(t);
   }
+  if ('filtra' in t.dataset) { const v = $('[type=hidden]', t.closest('[data-acha]')); if (v) { v.value = ''; $('[data-erro]', t.closest('[data-acha]')).textContent = ''; } filtrar(t); }
   if ('buscaDona' in t.dataset) { clearTimeout(espera); espera = setTimeout(() => { const q = new URLSearchParams(Object.entries({ ...nav.tela.q, q: t.value }).filter(([, v]) => v)); trocarUrl(`#${nav.tela.cam}${String(q) ? '?' + q : ''}`); desenhar({ manter: true }); }, 180); }
 });
 function sugerir(t) {
@@ -259,7 +264,14 @@ function sugerir(t) {
 }
 function fecharSugestoes() { $$('[data-sugestoes]').forEach((x) => { x.hidden = true; }); }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') fecharSugestoes();
+  if (e.key === 'Escape') { fecharSugestoes(); if ($('[data-acha] [aria-expanded=true]')) { e.preventDefault(); fecharAchados(); } }
+  const acha = e.target.closest?.('[data-acha]'); // escolher item pelo teclado
+  if (acha && $('[role=combobox]', acha)) {
+    const inp = $('[data-filtra]', acha); const aberta = !$('[data-ops]', acha).hidden; const bs = $$('[data-ops] button:not([hidden])', acha);
+    if (e.key === 'Tab') fecharAchados();
+    else if (e.key === 'Enter' && e.target === inp && aberta) { e.preventDefault(); if (bs[0]) acoes.achou(bs[0]); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!aberta) return filtrar(inp, true); const it = [inp, ...bs]; it[it.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); }
+  }
   const caixa = e.target.closest?.('[data-f=busca]');
   if (caixa && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     const it = [$('input', caixa), ...$$('[data-sugestoes]:not([hidden]) a', caixa)]; const i = it.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);

@@ -1,5 +1,6 @@
 import { h, ico, c, cx, btn, reais, data, campo, marcar, aviso, contas, miniItem, enderecoTxt, vazio, acoes, formularios, nav, toast, confirmar, plural, $ } from '../ui.js';
 import * as L from '../loja.js';
+import { convite, usarPontos, ganhou } from '../pontos.js';
 import s from '../estilos/checkout.module.css';
 const { S } = L;
 const PASSOS = [['contato', 'Contato'], ['endereco', 'Endereço'], ['entrega', 'Entrega'], ['revisao', 'Revisão'], ['pagamento', 'Pagamento']];
@@ -25,7 +26,7 @@ export function etapa({ passo }) {
   if (passo === 'contato') {
     const v = r.contato || cli || {};
     return moldura('contato', 'Como falamos com você?', h`
-      ${cli ? h`<p class="${s.ola}">${ico('perfil')}<span>Você está comprando como <b>${cli.nome}</b></span></p>` : h`<p class="${s.ola}">${ico('perfil')}<span>Já tem conta? <a href="#/entrar?depois=checkout">Entre</a> para preencher tudo mais rápido. Ou continue sem conta.</span></p>`}
+      ${cli ? h`<p class="${s.ola}">${ico('perfil')}<span>Você está comprando como <b>${cli.nome}</b>${S.loja.fielAtivo ? '. Esta compra junta pontos.' : ''}</span></p>` : S.loja.fielAtivo ? convite(L.resumo().liquido, { depois: 'checkout', livre: true }) : h`<p class="${s.ola}">${ico('perfil')}<span>Já tem conta? <a href="#/entrar?depois=checkout">Entre</a> para preencher tudo mais rápido. Ou continue sem conta.</span></p>`}
       <form data-f="ckContato" class="${s.form}">${campo('nome', 'Nome completo', { valor: v.nome, auto: 'name', largo: true })}${campo('email', 'E-mail', { valor: v.email, tipo: 'email', auto: 'email', largo: true, dica: 'O código do pedido aparece na tela. Nenhum e-mail é enviado.' })}${campo('tel', 'Celular com DDD', { valor: v.tel, tipo: 'tel', auto: 'tel', modo: 'tel', d: 'tel', largo: true })}
       ${rodape(btn('Continuar', { submit: true }))}</form>`, '#/carrinho');
   }
@@ -50,7 +51,7 @@ export function etapa({ passo }) {
     ${bloco('Itens', '#/carrinho', h`<ul class="${c.lista}">${L.linhas().map((l) => miniItem({ nome: l.p.nome, varNome: l.v.nome, preco: l.p.preco, qtd: l.qtd, foto: l.p.fotos[0], pos: l.p.pos }))}</ul>`)}
     ${bloco('Contato', '#/checkout/contato', h`<p>${r.contato.nome}<br>${r.contato.email}<br>${r.contato.tel}</p>`)}
     ${bloco('Entrega', '#/checkout/entrega', h`<p><b>${t.entrega.nome}</b><br>${r.entregaId === 'retirada' ? h`${S.loja.endereco}, ${S.loja.cidade}` : enderecoTxt(r.endereco)}</p>`)}
-    <section class="${s.bloco}"><h2>Valores</h2>${contas(t)}<p class="${s.nota}">No Pix, o total cai para ${reais(t.total - (t.base - L.precoPix(t.base)))}. Você escolhe na próxima etapa.</p></section>
+    <section class="${s.bloco}"><h2>Valores</h2>${usarPontos(t)}${contas(t)}<p class="${s.nota}">No Pix, o total cai para ${reais(t.total - (t.liquido - L.precoPix(t.liquido)))}. Você escolhe na próxima etapa.</p></section>
     ${rodape(h`<p><span>Total</span><b>${reais(t.total)}</b></p>${btn('Confirmar pedido', { a: 'ckConfirmar' })}`)}`, '#/checkout/entrega');
 }
 export const camposEndereco = (e = {}) => h`${campo('cep', 'CEP', { valor: e.cep, modo: 'numeric', auto: 'postal-code', d: 'cep' })}${campo('rua', 'Rua', { valor: e.rua, auto: 'address-line1', largo: true })}${campo('num', 'Número', { valor: e.num })}${campo('comp', 'Complemento', { valor: e.comp, opcional: true })}${campo('bairro', 'Bairro', { valor: e.bairro, largo: true })}${campo('cidade', 'Cidade', { valor: e.cidade, auto: 'address-level2' })}${campo('uf', 'Estado', { valor: e.uf || 'SP', opcoes: UFS.map((u) => [u, u]), auto: 'address-level1' })}`;
@@ -75,19 +76,21 @@ acoes.ckConfirmar = () => {
 };
 
 /* ---------- Pagamento simulado ---------- */
-let metodo = {};
+let metodo = {}; let vezes = {};
+export const trocarParcelas = (cod, n) => { vezes[cod] = +n; };
 export function pagamento({ cod }) {
   const p = L.pedido(cod);
   if (!p) return { titulo: 'Pagamento', topo: 'voltar', html: vazio('caixa', 'Pedido não encontrado', 'Confira o código e tente de novo.', btn('Acompanhar pedido', { href: '#/acompanhar' })) };
   if (p.status !== 'aguardando') return { desvio: '#/acompanhar/' + p.cod };
   const m = metodo[p.cod] || p.pagamento.metodo; const t = L.totais(p, m);
-  const parc = t.total >= 6000 ? 3 : t.total >= 4000 ? 2 : 1;
+  const parc = L.maxParcelas(t.total);
   return { ...moldura('pagamento', 'Como quer pagar?', h`
     ${p.pagamento.status === 'recusado' ? h`<div role="alert">${aviso('O pagamento foi recusado. Nada foi cobrado e seus produtos continuam reservados. Tente de novo ou troque a forma de pagamento.', 'avisoRuim')}</div>` : ''}
     <p class="${s.cod}">Pedido <b>${p.cod}</b>, ${plural(p.itens.reduce((q, i) => q + i.qtd, 0), 'item reservado', 'itens reservados')} para você</p>
     <fieldset class="${s.opcoes}"><legend class="so-leitor">Forma de pagamento</legend>
       <label><input type="radio" name="metodo" value="pix" data-metodo="${p.cod}" data-k="m-pix" ${m === 'pix' ? h`checked` : ''}>${ico('pix')}<span><b>Pix</b>${S.loja.descPix ? `${S.loja.descPix}% de desconto nos produtos` : 'Aprovação na hora'}</span><em>${reais(L.totais(p, 'pix').total)}</em></label>
       <label><input type="radio" name="metodo" value="cartao" data-metodo="${p.cod}" data-k="m-cartao" ${m === 'cartao' ? h`checked` : ''}>${ico('cartao')}<span><b>Cartão</b>${parc > 1 ? `Até ${parc}x sem juros` : 'Em 1x'}</span><em>${reais(L.totais(p, 'cartao').total)}</em></label></fieldset>
+    ${m === 'cartao' && parc > 1 ? h`<div class="${s.vezes}" data-vezes="${p.cod}">${campo('parcelas', 'Em quantas vezes?', { valor: vezes[p.cod] || p.pagamento.parcelas || 1, opcoes: Array.from({ length: parc }, (_, k) => [k + 1, `${k + 1}x de ${reais(Math.ceil(t.total / (k + 1)))}${k ? ' sem juros' : ''}`]) })}</div>` : ''}
     <section class="${s.bloco}">${contas(t)}</section>
     <section class="${s.simula}"><h2>Simular o pagamento</h2><p>Isto é uma demonstração. Não pedimos número de cartão nem geramos Pix de verdade. Escolha o que deve acontecer:</p>
       ${btn('Aprovar pagamento', { a: 'pagar', d: { cod: p.cod, r: 'aprovado', m }, icone: 'ok' })}
@@ -98,7 +101,7 @@ export function pagamento({ cod }) {
 export const trocarMetodo = (cod, m) => { metodo[cod] = m; nav.atualizar(); };
 acoes.pagar = (el) => {
   const { cod, r, m } = el.dataset;
-  L.pagar(cod, m, r);
+  L.pagar(cod, m, r, $('#f-parcelas')?.value);
   if (r === 'recusado') { nav.atualizar(); scrollTo(0, 0); } else nav.ir('#/confirmado/' + cod, true);
 };
 acoes.cancelarPedido = async (el) => {
@@ -114,6 +117,6 @@ export function confirmado({ cod }) {
   return { titulo: 'Pedido confirmado', topo: 'titulo', voltar: '#/', html: h`<div class="${s.festa}"><i class="${pago ? '' : s.espera}">${ico(pago ? 'ok' : 'relogio')}</i><h1>${pago ? 'Pedido confirmado!' : 'Pedido feito, falta pagar'}</h1>
     <p>${pago ? 'A loja já recebeu e vai começar a separar.' : 'Os produtos estão reservados. Pague quando quiser pelo botão abaixo.'}</p>
     <div class="${s.codigo}"><span>Guarde este código para acompanhar</span><b>${p.cod}</b>${btn('Copiar código', { a: 'copiar', d: { t: p.cod }, tipo: 'claro', icone: 'copiar' })}</div>
-    <div class="${s.festaBtns}">${pago ? '' : btn('Pagar agora', { href: '#/pagar/' + p.cod })}${btn('Acompanhar pedido', { href: '#/acompanhar/' + p.cod, tipo: pago ? '' : 'claro' })}${btn('Continuar comprando', { href: '#/', tipo: 'claro' })}</div></div>` };
+    ${ganhou(p)}<div class="${s.festaBtns}">${pago ? '' : btn('Pagar agora', { href: '#/pagar/' + p.cod })}${btn('Acompanhar pedido', { href: '#/acompanhar/' + p.cod, tipo: pago ? '' : 'claro' })}${btn('Continuar comprando', { href: '#/', tipo: 'claro' })}</div></div>` };
 }
 acoes.copiar = async (el) => { try { await navigator.clipboard.writeText(el.dataset.t); toast('Copiado'); } catch { toast(`Copie manualmente: ${el.dataset.t}`); } };

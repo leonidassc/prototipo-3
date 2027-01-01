@@ -1,6 +1,6 @@
 import { h } from './lib/html.js';
 import { ico } from './lib/icones.js';
-import { S, livre, disponivel, precoPix, categoria, ehFav, nomeStatus, ErroCampo } from './loja.js';
+import { S, livre, disponivel, precoPix, categoria, ehFav, nomeStatus, ErroCampo, semAcento } from './loja.js';
 import c from './estilos/comum.module.css';
 export { h, ico, c };
 
@@ -71,6 +71,7 @@ export const miniItem = (i) => h`<li class="${c.mini}">${foto(i.foto, { pos: i.p
 export const contas = (t, itens) => h`<dl class="${c.contas}">
   <div><dt>Produtos</dt><dd>${reais(t.subtotal)}</dd></div>
   ${t.desconto ? h`<div class="${c.bom}"><dt>Cupom</dt><dd>- ${reais(t.desconto)}</dd></div>` : ''}
+  ${t.resgate ? h`<div class="${c.bom}"><dt>Pontos trocados</dt><dd>- ${reais(t.resgate)}</dd></div>` : ''}
   ${t.pix ? h`<div class="${c.bom}"><dt>Desconto do Pix</dt><dd>- ${reais(t.pix)}</dd></div>` : ''}
   ${itens?.semFrete ? '' : h`<div><dt>Entrega</dt><dd>${t.frete ? reais(t.frete) : 'Grátis'}</dd></div>`}
   <div class="${c.total}"><dt>Total</dt><dd>${reais(t.total)}</dd></div></dl>`;
@@ -95,6 +96,20 @@ export function campo(nome, rotulo, { valor = '', tipo = 'text', dica, auto, mod
     : linhas ? h`<textarea ${at} rows="${linhas}">${valor}</textarea>` : h`<input ${at} type="${tipo}" value="${valor}">`}
     ${dica ? h`<small>${dica}</small>` : ''}<p class="${c.erro}" id="e-${nome}" data-erro="${nome}"></p></div>`;
 }
+/* Escolher um item escrevendo. itens: [{ v, t, sub, foto, pos }] */
+export function campoItem(nome, rotulo, itens, valor = '', { opcional } = {}) {
+  const at = itens.find((x) => x.v === valor);
+  return h`<div class="${cx(c.campo, c.largo, c.acha)}" data-acha><label for="f-${nome}">${rotulo}${opcional ? h` <small>(opcional)</small>` : ''}</label><input type="hidden" name="${nome}" value="${valor}">
+    <input id="f-${nome}" type="search" data-filtra role="combobox" aria-expanded="false" aria-controls="l-${nome}" aria-describedby="e-${nome}" autocomplete="off" enterkeyhint="done" placeholder="Escreva o nome" value="${at?.t || ''}">
+    <div id="l-${nome}" class="${c.achados}" data-ops hidden>${itens.map((x) => h`<button type="button" tabindex="-1" data-a="achou" data-v="${x.v}" data-t="${x.t}">${x.foto ? foto(x.foto, { pos: x.pos }) : ''}<span><b>${x.t}</b>${x.sub}</span></button>`)}<p data-nada hidden>Nada com esse nome.</p></div><p class="${c.erro}" id="e-${nome}" data-erro="${nome}"></p></div>`;
+}
+export function filtrar(inp, tudo) { // mostra só o que combina com o que foi escrito
+  const raiz = inp.closest('[data-acha]'); const ops = $('[data-ops]', raiz); const ps = tudo ? [] : semAcento(inp.value).split(/\s+/).filter(Boolean); let n = 0;
+  $$('button', ops).forEach((b) => { const t = semAcento(b.dataset.t); b.hidden = !ps.every((x) => t.includes(x)); if (!b.hidden) n++; });
+  $('[data-nada]', ops).hidden = n > 0; ops.hidden = false; if (inp.hasAttribute('aria-expanded')) inp.setAttribute('aria-expanded', 'true');
+}
+export function fecharAchados(menos) { $$('[data-acha] [role=combobox]').forEach((i) => { const r = i.closest('[data-acha]'); if (r !== menos) { $('[data-ops]', r).hidden = true; i.setAttribute('aria-expanded', 'false'); } }); }
+acoes.achou = (el) => { const r = el.closest('[data-acha]'); $('[type=hidden]', r).value = el.dataset.v; const i = $('[data-filtra]', r); i.value = el.dataset.t; $('[data-erro]', r).textContent = ''; i.focus(); fecharAchados(); };
 export const marcar = (nome, texto, ligado) => h`<label class="${c.marcar}"><input type="checkbox" name="${nome}" ${ligado ? h`checked` : ''}><span>${texto}</span></label>`;
 export function mostrarErro(form, e) {
   $$('[data-erro]', form).forEach((x) => { x.textContent = ''; });
@@ -110,14 +125,14 @@ export function mostrarErro(form, e) {
 
 /* Aviso rápido (fica acima de qualquer painel) */
 let tToast;
-export function toast(texto, { ruim, link, rotulo } = {}) {
+export function toast(texto, { ruim, link, rotulo, acao } = {}) {
   const t = $('#toast');
   t.className = cx(c.toast, ruim && c.toastRuim);
-  t.innerHTML = h`${ico(ruim ? 'alerta' : 'ok')}<span>${texto}</span>${link ? h`<a href="${link}">${rotulo}</a>` : ''}`;
+  t.innerHTML = h`${ico(ruim ? 'alerta' : 'ok')}<span>${texto}</span>${link ? h`<a href="${link}">${rotulo}</a>` : ''}${acao ? h`<button type="button" data-a="${acao.a}" data-cod="${acao.cod}">${acao.rotulo}</button>` : ''}`;
   try { t.hidePopover(); } catch { /* já fechado */ }
   try { t.showPopover(); } catch { /* navegador antigo */ }
   clearTimeout(tToast);
-  tToast = setTimeout(() => { try { t.hidePopover(); } catch { /* ok */ } }, ruim ? 5500 : 3500);
+  tToast = setTimeout(() => { try { t.hidePopover(); } catch { /* ok */ } }, acao ? 8000 : ruim ? 5500 : 3500);
 }
 
 /* Painel: sobe de baixo no celular, abre no centro no computador */
@@ -137,10 +152,10 @@ export function painel(titulo, html, { largo, aoAbrir } = {}) {
 }
 export function fecharPainel() { const d = $('#painel'); if (d) { d.close(); d.remove(); } }
 acoes.fecharPainel = fecharPainel;
-export function confirmar(titulo, texto, sim, { perigo, extra } = {}) {
+export function confirmar(titulo, texto, sim, { perigo, extra, nao = 'Voltar' } = {}) {
   return new Promise((ok) => {
     let r = false;
-    const d = painel(titulo, h`<form data-local><p>${texto}</p>${extra}<div class="${c.acoesPainel}">${btn('Voltar', { tipo: 'claro', a: 'fecharPainel' })}${btn(sim, { tipo: perigo ? 'perigo' : '', submit: true })}</div></form>`);
+    const d = painel(titulo, h`<form data-local><p>${texto}</p>${extra}<div class="${c.acoesPainel}">${btn(nao, { tipo: 'claro', a: 'fecharPainel' })}${btn(sim, { tipo: perigo ? 'perigo' : '', submit: true })}</div></form>`);
     d.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); r = Object.fromEntries(new FormData(e.target)); r.sim = true; fecharPainel(); ok(r); });
     d.addEventListener('close', () => { if (!r) ok(false); });
   });

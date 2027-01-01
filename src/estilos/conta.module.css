@@ -19,3 +19,6 @@
 .heroi { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; padding: 22px 20px; border-radius: 24px; background: #ece6f5; } .heroi > i { display: grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: 50%; background: var(--roxo); color: #fff; font-size: 1.75rem; font-weight: 750; } .heroi div { min-width: 0; } .heroi p { font-size: .9375rem; overflow-wrap: anywhere; }
 .atalhos a:hover { box-shadow: 0 0 0 1.5px #b9a8d6; } .linha i { background: var(--claro, var(--rosa-claro)); color: var(--tinta, var(--rosa-tinta)); } .convida { background: #fff; } .agora { box-shadow: inset 5px 0 0 var(--roxo), var(--sombra); padding-left: 20px; } .troca a { color: var(--roxo); }
 @media (min-width: 900px) { .lado [aria-current] { background: #e9e3f2; color: var(--roxo); } .lado a:hover, .lado button:hover { background: #ece7f5; } }
+
+/* No computador, o menu do lado já traz estes atalhos */
+@media (min-width: 900px) { .atalhos { display: none; } }

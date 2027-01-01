@@ -1,4 +1,4 @@
-import { h, ico, c, cx, btn, reais, campoReais, data, dataHora, campo, marcar, contas, miniItem, enderecoTxt, etiqueta, linhaTempo, vazio, foto, acoes, formularios, nav, toast, confirmar, painel, fecharPainel, plural, corCat, dia, mostrarErro, $, $$ } from '../ui.js';
+import { h, ico, c, cx, btn, reais, campoReais, data, dataHora, campo, marcar, contas, miniItem, enderecoTxt, etiqueta, linhaTempo, vazio, foto, acoes, formularios, nav, toast, confirmar, painel, fecharPainel, plural, corCat, dia, mostrarErro, campoItem, $, $$ } from '../ui.js';
 import * as L from '../loja.js';
 import { FAMILIAS } from '../dados.js';
 import * as G from '../graficos.js';
@@ -14,7 +14,7 @@ export const login = () => ({ titulo: 'Painel da dona', layout: 'login', html: h
   <form data-f="entrarDona" class="${sc.form}">${campo('email', 'E-mail', { tipo: 'email', auto: 'username', largo: true })}${campo('senha', 'Senha', { tipo: 'password', auto: 'current-password', largo: true })}${avisoSenha()}${btn('Entrar no painel', { submit: true })}</form><p class="${sc.troca}"><a href="#/">Voltar para a loja</a></p></div>` });
 formularios.entrarDona = (d) => { L.entrar(d.email, d.senha, 'ADMIN'); nav.atualizar(true); toast('Painel aberto'); };
 acoes.sairDona = () => { L.sairDona(); nav.ir('#/dona'); nav.atualizar(true); };
-const tela = (aba, titulo, html, extra) => ({ titulo, layout: 'dona', aba, html: h`<h1 class="${cx(s.h1, aba !== 'inicio' && s.h1Cel)}">${titulo}</h1>${html}`, ...extra });
+const tela = (aba, titulo, html, { lado, ...extra } = {}) => { const h1 = h`<h1 class="${cx(s.h1, aba !== 'inicio' && s.h1Cel)}">${titulo}</h1>`; return { titulo, layout: 'dona', aba, html: h`${lado ? h`<div class="${s.topoTela}">${h1}${lado}</div>` : h1}${html}`, ...extra }; };
 
 /* ---------- Início ---------- */
 const PROX = (p) => ({ pago: 'Começar a separar', separando: 'Já embalei', pronto: L.ehRetirada(p) ? 'Cliente retirou' : 'Colar rastreio e enviar', enviado: 'Marcar como entregue' })[p.status];
@@ -24,10 +24,10 @@ const muda = (v) => (v == null ? '' : h`<em class="${cx(s.muda, v < 0 && s.caiu)
 const SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 function dicas(r) {
   const l = []; const vv = L.vencendo(30); const passou = vv.filter((x) => x.dias < 0); const perto = vv.filter((x) => x.dias >= 0);
-  if (passou.length) l.push(['validade', 'rosa', passou.length === 1 ? `${passou[0].p.nome} venceu` : `${passou.length} produtos venceram`, `${plural(passou.reduce((t, x) => t + x.qtd, 0), 'unidade já não aparece', 'unidades já não aparecem')} na loja. Tire da prateleira e dê baixa.`, btn('Ver validade', { href: '#/dona/estoque?f=validade', tipo: 'claro' })]);
-  if (perto.length) l.push(['validade', 'lilas', `${plural(perto.length, 'produto vence', 'produtos vencem')} em até 30 dias`, `O primeiro é ${perto[0].p.nome}, em ${dia(perto[0].ate)}. Uma promoção ajuda a vender a tempo.`, btn('Ver validade', { href: '#/dona/estoque?f=validade', tipo: 'claro' })]);
-  const acaba = r.mais.slice(0, 8).filter((x) => x.dura <= 15).sort((a, b) => a.dura - b.dura)[0]; const [parado] = r.menos.filter((x) => !x.p.de);
-  if (acaba) l.push(['alerta', 'rosa', `${acaba.p.nome} está acabando`, L.disponivel(acaba.p) ? `Nesse ritmo, o estoque dura uns ${plural(acaba.dura, 'dia', 'dias')}.` : 'É um dos que mais saem e já esgotou.', btn('Repor', { a: 'movimento', d: { tipo: 'entrada', pid: acaba.p.id, vid: [...acaba.p.vars].sort((a, b) => L.livre(a) - L.livre(b))[0].id }, tipo: 'claro' })]);
+  const nPerto = perto.length && `${plural(perto.length, 'produto vence', 'produtos vencem')} em até 30 dias. O primeiro é ${perto[0].p.nome}, em ${dia(perto[0].ate)}.`;
+  if (passou.length) l.push(['validade', 'rosa', passou.length === 1 ? `${passou[0].p.nome} venceu` : `${passou.length} produtos venceram`, `Tire ${plural(passou.reduce((t, x) => t + x.qtd, 0), 'unidade', 'unidades')} da prateleira e dê baixa.${nPerto ? ` Mais ${nPerto}` : ''}`, btn('Ver validade', { href: '#/dona/estoque?f=validade', tipo: 'claro' })]);
+  else if (nPerto) l.push(['validade', 'lilas', `${plural(perto.length, 'produto vence', 'produtos vencem')} em até 30 dias`, `O primeiro é ${perto[0].p.nome}, em ${dia(perto[0].ate)}. Uma promoção ajuda a vender a tempo.`, btn('Ver validade', { href: '#/dona/estoque?f=validade', tipo: 'claro' })]);
+  const [parado] = r.menos.filter((x) => !x.p.de);
   if (parado) l.push(['etiqueta', 'roxo', `${parado.p.nome} quase não saiu`, `${parado.qtd ? `Vendeu ${parado.qtd} em ${r.dias} dias` : `Nenhuma venda em ${r.dias} dias`} e há ${reais(parado.parado)} parados na prateleira.`, btn('Fazer promoção', { a: 'promo', d: { id: parado.p.id }, tipo: 'claro' })]);
   const base = r.qtd ? r.valorItens / r.qtd : 0; const ideal = Math.round((base * 1.25) / 1000) * 1000;
   if (base && S.loja.freteGratis > base * 1.5) l.push(['caminhao', 'azul', 'O frete grátis pode estar longe demais', `A compra média tem ${reais(base)} em produtos e o grátis começa em ${reais(S.loja.freteGratis)}. Perto de ${reais(ideal)} pode animar mais gente a levar outro item.`, btn('Ver frete', { href: '#/dona/promocoes', tipo: 'claro' })]);
@@ -39,7 +39,7 @@ const cartaoDica = ([i, cor, tit, txt, acao]) => h`<li class="${c['cor-' + cor]}
 
 export function inicio() {
   const v = L.vendasPorDia(14); const hoje = v.at(-1); const r = L.relatorio(30);
-  const st = (...x) => S.pedidos.filter((p) => x.includes(p.status)); const separar = st('pago', 'separando').reverse(); const baixo = L.estoqueBaixo();
+  const st = (...x) => S.pedidos.filter((p) => x.includes(p.status)); const separar = st('pago', 'separando').reverse(); const baixo = nBaixo();
   const h0 = new Date(); h0.setHours(0, 0, 0, 0);
   const balcao = S.movimentos.filter((m) => m.tipo === 'loja' && new Date(m.em) >= h0).reduce((t, m) => t + (m.valor || 0), 0);
   const mes = L.vendasDoMes(); const pct = S.loja.meta ? Math.round((mes / S.loja.meta) * 100) : 0;
@@ -48,15 +48,13 @@ export function inicio() {
     <div class="${s.topoInicio}">
       <section class="${s.principal}"><h2>Vendas do site hoje</h2><b>${reais(hoje.total)}</b><p>${plural(hoje.qtd, 'pedido pago', 'pedidos pagos')}${balcao ? `, mais ${reais(balcao)} no balcão` : ''}. Ontem foram ${reais(v.at(-2).total)}.</p>
         <div class="${s.meta}"><p><span>Meta do mês</span><button type="button" data-a="mudarMeta">Mudar</button></p><progress max="100" value="${cx100(pct)}" aria-label="Meta do mês"></progress><p><span>${reais(mes)} de ${reais(S.loja.meta)}</span><b>${pct}%</b></p></div></section>
-      <div class="${s.numeros}">${tarefa('#/dona/pedidos?c=pago', 'roxo', 'caixa', separar.length, 'para separar')}${tarefa('#/dona/pedidos?c=pronto', 'azul', 'caminhao', st('pronto').length, 'prontos para sair')}${tarefa('#/dona/estoque?f=baixo', 'rosa', 'alerta', baixo.length, 'com estoque baixo')}${tarefa('#/dona/pedidos?c=aguardando', 'lilas', 'relogio', st('aguardando').length, 'esperando pagamento')}</div>
+      <div class="${s.numeros}">${tarefa('#/dona/pedidos?c=pago', 'roxo', 'caixa', separar.length, 'para separar')}${tarefa('#/dona/pedidos?c=pronto', 'azul', 'caminhao', st('pronto').length, 'prontos para sair')}${tarefa('#/dona/estoque?f=baixo', 'rosa', 'alerta', baixo, 'com estoque baixo')}${tarefa('#/dona/pedidos?c=aguardando', 'lilas', 'relogio', st('aguardando').length, 'esperando pagamento')}</div>
     </div>
-    <nav class="${s.rapidas}" aria-label="Ações rápidas"><a href="#/dona/balcao" class="${c['cor-rosa']}"><i>${ico('loja')}</i>Venda no balcão</a><button type="button" data-a="editarProduto" class="${c['cor-roxo']}"><i>${ico('mais')}</i>Novo produto</button><button type="button" data-a="movimento" data-tipo="entrada" class="${c['cor-azul']}"><i>${ico('estoque')}</i>Entrada de estoque</button><a href="#/dona/promocoes" class="${c['cor-lilas']}"><i>${ico('etiqueta')}</i>Promoções e frete</a></nav>
+    <div class="${s.soCel}">${btn('Registrar venda no balcão', { href: '#/dona/balcao', icone: 'loja' })}</div>
     <section class="${s.dicas}"><h2>Vale a pena olhar</h2><ul>${dicas(r).map(cartaoDica)}</ul></section>
-    <div class="${s.colunas} ${s.semLargo}">
+    <div class="${s.colunas} ${s.semLargo} ${s.solto}">
       <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Vendas em 14 dias</h2><a href="#/dona/numeros">Ver números</a></div><p class="${s.sub}">${reais(v.slice(-7).reduce((t, d) => t + d.total, 0))} nos últimos 7 dias. Inclui pedidos de exemplo.</p>${G.colunas(v)}</section>
-      <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Mais saem</h2><a href="#/dona/numeros">Ver todos</a></div>${G.ranking(r.mais.slice(0, 4).map((x) => ({ p: x.p, v: x.qtd, txt: `${x.qtd} un.`, sub: `${reais(x.valor)} em 30 dias` })))}</section>
       <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Separar agora</h2><a href="#/dona/pedidos?c=pago">Abrir quadro</a></div>${separar.length ? h`<ul class="${s.fila}">${separar.slice(0, 4).map((p) => h`<li><a href="#/dona/pedido/${p.cod}"><b>${p.cliente.nome}</b><span>${p.cod}, ${plural(p.itens.reduce((t, i) => t + i.qtd, 0), 'item', 'itens')}</span></a>${btn(PROX(p), { a: 'avancar', d: { cod: p.cod }, tipo: 'claro' })}</li>`)}</ul>` : h`<p>Nada para separar. Aproveite o café.</p>`}</section>
-      <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Estoque baixo</h2><a href="#/dona/estoque?f=baixo">Ver todos</a></div>${baixo.length ? h`<ul class="${s.fila}">${baixo.slice(0, 4).map(({ p, v: o }) => h`<li><a href="#/dona/estoque?q=${encodeURIComponent(p.nome)}"><b>${p.nome}</b><span>${o.nome}: ${L.livre(o) ? plural(L.livre(o), 'restante', 'restantes') : 'esgotado'}</span></a>${btn('Repor', { a: 'movimento', d: { tipo: 'entrada', pid: p.id, vid: o.id }, tipo: 'claro' })}</li>`)}</ul>` : h`<p>Tudo abastecido.</p>`}</section>
     </div>`);
 }
 acoes.mudarMeta = () => painel('Meta do mês', h`<form data-f="meta" class="${sc.form}">${campo('meta', 'Quanto quer vender no site por mês? (R$)', { valor: campoReais(S.loja.meta), modo: 'decimal', largo: true })}${btn('Salvar meta', { submit: true })}</form>`);
@@ -64,39 +62,109 @@ formularios.meta = (d) => { L.salvarMeta(d); fecharPainel(); nav.atualizar(); to
 
 /* ---------- Números ---------- */
 export function numeros({ q }) {
+  if (q.v === 'vendas') return numVendas(q);
+  if (q.v === 'produtos') return numProdutos(q);
+  if (q.v === 'descontos') return numDescontos(q);
   const dias = q.d === '7' ? 7 : 30; const r = L.relatorio(dias); const est = r.pessoas.novas + r.pessoas.voltaram;
   const num = (cor, t, v, m, sub) => h`<div class="${c['cor-' + cor]}"><span>${t}</span><b>${v}</b>${muda(m)}${sub ? h`<small>${sub}</small>` : ''}</div>`;
   const caixa = (t, sub, dentro, cls) => h`<section class="${cx(c.caixa, cls)}"><h2>${t}</h2>${sub ? h`<p class="${s.sub}">${sub}</p>` : ''}${dentro}</section>`;
-  return tela('numeros', 'Números', h`<div class="${s.barra}">${chips('#/dona/numeros', [['30', 'Últimos 30 dias'], ['7', 'Últimos 7 dias']], String(dias), 'd')}</div>
+  return tela('numeros', 'Números', h`${abasN('')}${chips('#/dona/numeros', [['7', '7 dias'], ['30', '30 dias']], String(dias), 'd')}
     <div class="${s.kpis}">${num('roxo', 'Vendas do site', reais(r.total), r.var.total)}${num('rosa', 'Pedidos pagos', r.qtd, r.var.qtd, r.cancelados ? plural(r.cancelados, 'cancelado', 'cancelados') : '')}${num('azul', 'Valor médio por pedido', reais(r.ticket), r.var.ticket)}${num('lilas', 'Itens por pedido', r.qtd ? (r.itens / r.qtd).toFixed(1).replace('.', ',') : '0', null, `${r.unidades} unidades com o balcão`)}</div>
     <p class="${s.nota}">Subiu ou caiu em relação aos ${dias} dias anteriores. Inclui pedidos de exemplo.</p>
     <div class="${s.colunas}">
       ${caixa('Vendas por dia', '', G.linha(r.serie, r.serieAntes))}
       ${caixa('O que mais sai', 'Site e balcão, em unidades. Capriche nas fotos e não deixe faltar.', r.mais.length ? G.ranking(r.mais.slice(0, 6).map((x) => ({ p: x.p, v: x.qtd, txt: `${x.qtd} un.`, sub: `${x.pct}% do que saiu, ${reais(x.valor)}. ${L.disponivel(x.p) ? `Estoque para uns ${x.dura} dias` : 'Esgotado'}` }))) : h`<p>Nenhuma venda no período.</p>`)}
-      ${caixa('O que menos sai', 'Tem estoque, mas quase não vende. Bons candidatos a promoção.', G.ranking(r.menos.slice(0, 6).map((x) => ({ p: x.p, semPos: true, txt: x.qtd ? `${x.qtd} un.` : 'Nenhuma', sub: `${plural(L.disponivel(x.p), 'unidade parada', 'unidades paradas')}, ${reais(x.parado)}` })), { acao: (i) => btn(i.p.de ? 'Já em promoção' : 'Fazer promoção', { a: 'promo', d: { id: i.p.id }, tipo: 'claro' }) }))}
-      ${caixa('Vendas por categoria', 'Valor dos produtos, sem descontos.', G.deitadas(r.cats.map((x) => ({ nome: x.c.nome, v: x.valor, txt: reais(x.valor) }))))}
+      ${caixa('O que menos sai', 'Tem estoque, mas quase não vende. Para baixar o preço, vá em Promoções e frete.', G.ranking(r.menos.slice(0, 6).map((x) => ({ p: x.p, semPos: true, txt: x.qtd ? `${x.qtd} un.` : 'Nenhuma', sub: `${plural(L.disponivel(x.p), 'unidade parada', 'unidades paradas')}, ${reais(x.parado)}` }))))}
+      ${caixa('Vendas por categoria', 'Valor dos produtos, antes de cupom, Pix e desconto no balcão.', G.deitadas(r.cats.map((x) => ({ nome: x.c.nome, v: x.valor, txt: reais(x.valor) }))))}
       ${dias === 30 ? caixa('Dias que mais vendem', 'Total em reais por dia da semana. Bom para saber quando postar.', G.semana(r.semana)) : ''}
-      ${caixa('Como pagam', '', G.rosca([{ nome: 'Pix', v: r.pagamento.pix || 0 }, { nome: 'Cartão', v: r.pagamento.cartao || 0 }], 'pedidos'))}
-      ${caixa('Como recebem', `Fretes cobrados: ${reais(r.frete.cobrado)}. Entregas grátis: ${r.frete.gratis} de ${r.frete.comEntrega}.`, h`${G.rosca([{ nome: 'Econômica', v: r.entrega.economica || 0 }, { nome: 'Rápida', v: r.entrega.rapida || 0 }, { nome: 'Retirada', v: r.entrega.retirada || 0 }], 'pedidos')}${btn('Mudar fretes', { href: '#/dona/promocoes', tipo: 'claro' })}`)}
+      ${caixa('Como recebem', `Fretes cobrados: ${reais(r.frete.cobrado)}. Entregas grátis: ${r.frete.gratis} de ${r.frete.comEntrega}.`, h`${G.rosca([{ nome: 'Econômica', v: r.entrega.economica || 0 }, { nome: 'Rápida', v: r.entrega.rapida || 0 }, { nome: 'Retirada', v: r.entrega.retirada || 0 }], 'pedidos')}`)}
       ${caixa('Quem compra', 'Pessoas que compraram no período.', est ? G.rosca([{ nome: 'Já compraram antes', v: r.pessoas.voltaram }, { nome: 'Primeira compra', v: r.pessoas.novas }], 'pessoas') : h`<p>Ninguém no período.</p>`)}
     </div>`);
 }
 
+/* Números: vendas, produtos e descontos, com filtro de dias e de onde vendeu */
+const abasN = (v) => h`<nav class="${s.chips}" aria-label="O que ver">${[['', 'Resumo'], ['vendas', 'Vendas e pagamentos'], ['produtos', 'Por produto'], ['descontos', 'Descontos']].map(([k, t]) => h`<a href="#/dona/numeros${k ? `?v=${k}` : ''}" data-troca ${v === k ? h`aria-current="true"` : ''}>${t}</a>`)}</nav>`;
+const periodo = (q) => (['1', '7'].includes(q.d) ? +q.d : 30);
+const ONDE = { site: 'Site', balcao: 'Balcão' };
+const onde = (q) => (ONDE[q.o] ? q.o : '');
+const urlN = (q, muda) => `#/dona/numeros?${new URLSearchParams(Object.entries({ v: q.v, d: q.d, o: onde(q), p: q.p, pc: q.pc, q: q.q, ...muda }).filter(([, x]) => x))}`;
+const filtrosN = (q) => h`<div class="${s.filtros}">${chips(urlN(q, { d: '', pc: '' }), [['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias']], String(periodo(q)), 'd')}${chips(urlN(q, { o: '', p: q.v === 'vendas' ? q.p : '', pc: '' }), [['', 'Site e balcão'], ['site', 'Só o site'], ['balcao', 'Só o balcão']], onde(q), 'o')}</div>`;
+const selo = (o) => h`<em class="${cx(s.onde, o === 'balcao' && s.noBalcao)}">${ONDE[o]}</em>`;
+const linhaVenda = (cod, dentro) => (cod ? h`<li><a href="#/dona/pedido/${cod}">${dentro}</a></li>` : h`<li><div>${dentro}</div></li>`);
+const soma = (l, k) => l.reduce((t, x) => t + x[k], 0);
+const blocoN = (q, k, t, valor, sub, extra = '') => h`<a href="${urlN(q, { p: k, pc: '' })}" data-troca ${(q.p || '') === k ? h`aria-current="true"` : ''}><span>${t}</span><b>${reais(valor)}</b><small>${sub}</small>${extra}</a>`;
+// Listas longas mostram um pedaço e um botão, para a página ter um scroll só
+const mostra = {};
+function corta(chave, l, n = 10) {
+  const m = mostra[chave] || n;
+  return [l.slice(0, m), l.length > m ? h`<p class="${s.maisP}">${btn(`Mostrar mais (${l.length - m})`, { a: 'maisItens', d: { chave, m: m + n * 2, k: 'mais-itens' }, tipo: 'claro' })}</p>` : ''];
+}
+acoes.maisItens = (el) => { mostra[el.dataset.chave] = +el.dataset.m; nav.atualizar(); };
+function numVendas(q) {
+  const todas = L.vendas(periodo(q), onde(q)); const sem = todas.filter((x) => !x.grupo);
+  // Com site e balcão juntos, cada forma de pagamento mostra quanto veio de cada lugar
+  const porLugar = (l) => (onde(q) ? '' : h`<div class="${s.lugares}">${Object.keys(ONDE).map((o) => { const x = l.filter((y) => y.onde === o); return h`<p>${selo(o)}<span>${plural(x.length, 'venda', 'vendas')}</span><strong>${reais(soma(x, 'total'))}</strong></p>`; })}</div>`);
+  const bloco = (k, t, l) => blocoN(q, k, t, soma(l, 'total'), `${plural(l.length, 'venda', 'vendas')}, ${plural(soma(l, 'qtd'), 'produto', 'produtos')}`, porLugar(l));
+  const l = todas.filter((x) => (!q.p || (q.p === 'sem' ? !x.grupo : x.grupo === q.p)) && bate(`${x.cod || ''} ${x.quem || 'Venda no balcão'} ${x.itens.map((i) => i.nome).join(' ')}`, q.q));
+  const [ls, mais] = corta(urlN(q), l); const desc = (x) => x.pix + x.itens.reduce((t, i) => t + L.descontoDe(i), 0);
+  return tela('numeros', 'Números', h`${abasN('vendas')}${filtrosN(q)}
+    <div class="${s.formas}">${bloco('', 'Tudo que vendeu', todas)}${L.FORMAS.map(([k, t]) => bloco(k, t, todas.filter((x) => x.grupo === k)))}${sem.length ? bloco('sem', 'Não informado', sem) : ''}</div>
+    <p class="${s.nota}">Toque em uma forma de pagamento para ver só as vendas dela.</p>${campoBusca('Buscar cliente, código ou produto', q.q)}
+    ${l.length ? h`<ul class="${s.vendas}" aria-label="Vendas">${ls.map((x) => linhaVenda(x.cod, h`<div><b>${x.quem || 'Venda no balcão'}</b><span>${x.itens.map((i) => `${i.qtd}x ${i.nome}`).join(', ')}</span><small>${selo(x.onde)}${x.cod ? `${x.cod}, ` : ''}${dataHora(x.em)}</small></div><p><b>${reais(x.total)}</b><span>${L.formaTxt(x.pag, x.parcelas)}</span>${x.parcelas > 1 ? h`<small>${x.parcelas}x de ${reais(Math.round(x.total / x.parcelas))}</small>` : ''}${desc(x) ? h`<small>${reais(desc(x))} de desconto</small>` : ''}</p>`))}</ul>${mais}` : vazio('numeros', 'Nenhuma venda aqui', 'Mude o período, o lugar, a forma de pagamento ou a busca.')}`);
+}
+const itensVendidos = (q) => L.vendas(periodo(q), onde(q)).flatMap((x, n) => x.itens.map((i) => ({ ...i, venda: n, em: x.em, quem: x.quem, cod: x.cod, onde: x.onde, forma: L.formaTxt(x.pag, x.parcelas) })));
+const sanfona = (chave, topo, linhas) => h`<details data-grupo="${chave}" ${abertos.has(chave) ? h`open` : ''}><summary>${topo}${ico('baixo')}</summary><ul>${linhas}</ul></details>`;
+const quemQuando = (i) => h`<div>${i.varNome}<span>${i.quem ? `${i.quem}, ` : ''}${dataHora(i.em)}</span>${selo(i.onde)}</div>`;
+const divide = (l) => { const a = soma(l.filter((i) => i.onde === 'site'), 'qtd'); const b = soma(l, 'qtd') - a; return [a && `${a} no site`, b && `${b} no balcão`].filter(Boolean).join(' e '); };
+/* Quanto saiu de cada produto e em quais vendas */
+function numProdutos(q) {
+  const vs = itensVendidos(q);
+  const todos = S.produtos.map((p) => { const l = vs.filter((i) => i.pid === p.id); return { p, l, qtd: soma(l, 'qtd'), valor: soma(l, 'valor'), comDesc: soma(l.filter((i) => L.descontoDe(i)), 'qtd') }; }).sort((a, b) => b.qtd - a.qtd || b.valor - a.valor || a.p.nome.localeCompare(b.p.nome));
+  const achou = todos.filter((x) => bate(x.p.nome, q.q)); const [ls, mais] = corta(urlN(q), achou);
+  return tela('numeros', 'Números', h`${abasN('produtos')}${filtrosN(q)}<p class="${s.nota}"><b>${plural(soma(todos, 'qtd'), 'unidade vendida', 'unidades vendidas')}</b>${onde(q) || !vs.length ? '' : `: ${divide(vs)}`}. Toque em um produto para ver cada venda. Valores sem o desconto do Pix.</p>${campoBusca('Escreva o nome do produto', q.q)}
+    ${achou.length ? h`<div class="${s.porProd}">${ls.map(({ p, l, qtd, valor, comDesc }) => { const topo = h`${foto(p.fotos[0], { pos: p.pos })}<div><b>${p.nome}</b><span>${qtd ? `${reais(valor)}. ${divide(l)}${comDesc ? `. ${comDesc} com desconto` : ''}` : 'Nenhuma venda no período'}</span></div><strong>${qtd}<small>un.</small></strong>`;
+      return l.length ? sanfona('np-' + p.id, topo, l.map((i) => linhaVenda(i.cod, h`<b>${i.qtd}x</b>${quemQuando(i)}<p>${reais(i.valor)}<span>${i.forma}</span>${L.descontoDe(i) ? h`<span>${reais(L.descontoDe(i))} de desconto</span>` : ''}</p>`))) : h`<div class="${s.parado}">${topo}</div>`; })}</div>${mais}` : vazio('busca', 'Nenhum produto com esse nome', 'Tente só um pedaço do nome.')}`);
+}
+/* O que saiu com desconto: promoção, cupom, pontos ou desconto dado no balcão */
+const TIPOS_D = [['promo', 'Promoção'], ['cupom', 'Cupom'], ['balcao', 'Desconto no balcão'], ['fiel', 'Pontos trocados']];
+function numDescontos(q) {
+  const tudo = itensVendidos(q); const comD = tudo.filter((i) => L.descontoDe(i)); const o = onde(q);
+  const dado = (l, k) => l.reduce((t, i) => t + L.descontoDe(i, k), 0); const de = (k) => comD.filter((i) => L.descontoDe(i, k));
+  const un = (l) => plural(soma(l, 'qtd'), 'unidade', 'unidades'); const pix = L.vendas(periodo(q), o).filter((x) => x.pix);
+  // Quantas vendas em cada porcentagem. Em "Cupom", por exemplo, conta só a parte do cupom.
+  const pct = (i) => Math.max(1, Math.round((L.descontoDe(i, q.p) / (i.valor + i.extra + i.fiel + (q.p && q.p !== 'promo' ? 0 : i.promo))) * 100));
+  const faixas = new Map(); de(q.p).forEach((i) => faixas.set(pct(i), [...(faixas.get(pct(i)) || []), i]));
+  const porPct = [...faixas].sort((a, b) => a[0] - b[0]).map(([n, l]) => ({ n, vendas: new Set(l.map((i) => i.venda)).size, l }));
+  const grupos = new Map(); de(q.p).filter((i) => (!q.pc || pct(i) === +q.pc) && bate(i.nome, q.q)).forEach((i) => grupos.set(i.pid, [...(grupos.get(i.pid) || []), i]));
+  const todos = [...grupos].map(([pid, l]) => ({ pid, l, p: L.produto(pid), qtd: soma(l, 'qtd') })).sort((a, b) => b.qtd - a.qtd || dado(b.l, q.p) - dado(a.l, q.p)); const [ls, mais] = corta(urlN(q), todos);
+  return tela('numeros', 'Números', h`${abasN('descontos')}${filtrosN(q)}
+    <div class="${cx(s.formas, s.formas4)}">${blocoN(q, '', 'Total de descontos', dado(comD), un(comD))}${TIPOS_D.filter(([k]) => !(o === 'site' && k === 'balcao') && !(o === 'balcao' && ['cupom', 'fiel'].includes(k))).map(([k, t]) => blocoN(q, k, t, dado(comD, k), un(de(k))))}</div>
+    <p class="${s.nota}">${comD.length ? h`<b>${un(comD)} com desconto</b>, ${Math.round((soma(comD, 'qtd') / soma(tudo, 'qtd')) * 100)}% de tudo que saiu${o ? '' : `: ${divide(comD)}`}. Você recebeu ${reais(soma(comD, 'valor'))} por elas. ` : ''}${pix.length ? `O desconto do Pix fica à parte: ${reais(soma(pix, 'pix'))} em ${plural(pix.length, 'venda', 'vendas')} do site.` : ''}</p>
+    ${porPct.length ? h`<section class="${s.faixasD}"><h2>Vendas em cada desconto</h2><div>${porPct.map((x) => { const on = +q.pc === x.n; return h`<a href="${urlN(q, { pc: on ? '' : x.n })}" data-troca ${on ? h`aria-current="true"` : ''}><b>${x.n}%</b><span>${plural(x.vendas, 'venda', 'vendas')}</span><small>${un(x.l)}</small></a>`; })}</div><p class="${s.nota}">Toque em uma porcentagem para ver só os produtos dela. Uma venda com dois descontos diferentes conta nos dois.</p></section>` : ''}
+    ${campoBusca('Escreva o nome do produto', q.q)}
+    ${todos.length ? h`<div class="${s.porProd}">${ls.map(({ pid, l, p, qtd }) => sanfona('nd-' + pid, h`${p ? foto(p.fotos[0], { pos: p.pos }) : ''}<div><b>${l[0].nome}</b><span>${reais(dado(l, q.p))} de desconto. ${divide(l)}</span></div><strong>${qtd}<small>un.</small></strong>`,
+      l.map((i) => linhaVenda(i.cod, h`<b>${i.qtd}x</b>${quemQuando(i)}<p><s>${reais(i.valor + L.descontoDe(i))}</s> ${reais(i.valor)}<span>${TIPOS_D.filter(([k]) => L.descontoDe(i, k)).map(([, t]) => t).join(' e ')}</span></p>`))))}</div>${mais}` : vazio('etiqueta', 'Nada vendido com desconto aqui', 'Mude o período, o lugar, o tipo de desconto ou a busca.')}`);
+}
+
 /* ---------- Promoções e frete ---------- */
 export function promocoes() {
-  const l = S.loja; const r = L.relatorio(30); const on = S.produtos.filter((p) => p.de); const sug = r.menos.filter((x) => !x.p.de).slice(0, 4);
+  const l = S.loja; const r = L.relatorio(30); const f = L.resumoFidelidade(); const on = S.produtos.filter((p) => p.de); const sug = r.menos.filter((x) => !x.p.de).slice(0, 4);
   return tela('promocoes', 'Promoções e frete', h`<div class="${s.colunas} ${s.semLargo} ${s.solto}">
     <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Em promoção agora</h2><b>${on.length}</b></div><p class="${s.sub}">Aparecem em “Ofertas do dia” na loja.</p>${on.length ? G.ranking(on.map((p) => ({ p, semPos: true, txt: `-${Math.round((1 - p.preco / p.de) * 100)}%`, sub: `De ${reais(p.de)} por ${reais(p.preco)}` })), { acao: (i) => btn('Mudar', { a: 'promo', d: { id: i.p.id }, tipo: 'claro' }) }) : h`<p>Nenhum produto em promoção.</p>`}</section>
     <div class="${sc.detLado}">
       <section class="${c.caixa}"><h2>Sugestões</h2><p class="${s.sub}">O que menos saiu em 30 dias.</p>${G.ranking(sug.map((x) => ({ p: x.p, semPos: true, txt: reais(x.p.preco), sub: `${x.qtd ? `Saiu ${x.qtd}` : 'Não saiu'}, ${L.disponivel(x.p)} em estoque` })), { acao: (i) => btn('Fazer promoção', { a: 'promo', d: { id: i.p.id }, tipo: 'claro' }) })}${btn('Escolher outro produto', { a: 'promo', tipo: 'claro', icone: 'mais' })}</section>
       <section class="${c.caixa}"><h2>Cupom de desconto</h2><form data-f="cupomDona" class="${sc.form}">${campo('cupomCodigo', 'Código', { valor: l.cupomCodigo, max: 20 })}${campo('cupomPct', 'Desconto (%)', { valor: l.cupomPct, tipo: 'number', modo: 'numeric' })}<div class="${c.largo}">${marcar('cupomAtivo', 'Cupom funcionando na loja', l.cupomAtivo)}</div>${btn('Salvar cupom', { submit: true })}</form></section>
-      <section class="${c.caixa}"><h2>Frete e Pix</h2><p class="${s.sub}">Em 30 dias você cobrou ${reais(r.frete.cobrado)} em fretes e deu ${plural(r.frete.gratis, 'entrega grátis', 'entregas grátis')}. A compra média tem ${reais(r.qtd ? r.valorItens / r.qtd : 0)} em produtos.</p><form data-f="frete" class="${sc.form}">${campo('freteEconomico', 'Entrega econômica (R$)', { valor: campoReais(l.freteEconomico), modo: 'decimal' })}${campo('freteRapido', 'Entrega rápida (R$)', { valor: campoReais(l.freteRapido), modo: 'decimal' })}${campo('freteGratis', 'Grátis a partir de (R$)', { valor: campoReais(l.freteGratis), modo: 'decimal' })}${campo('descPix', 'Desconto no Pix (%)', { valor: l.descPix, tipo: 'number', modo: 'numeric' })}${btn('Salvar frete e Pix', { submit: true })}</form></section></div></div>`);
+      <section class="${c.caixa}"><div class="${s.topoCaixa}"><h2>Plano fidelidade</h2>${l.fielAtivo ? h`<a href="#/fidelidade">Ver na loja</a>` : ''}</div><p class="${s.sub}">Cada R$ 1 em produtos vale 1 ponto, só para quem compra com conta. Hoje você devolve ${(l.fielValor / l.fielPontos).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do que a cliente gasta.</p>
+        <p class="${s.obsCli}">${f.pessoas ? `${plural(f.pessoas, 'cliente tem', 'clientes têm')} pontos, que já valem ${reais(f.aberto)} em descontos.` : 'Ninguém tem pontos ainda.'} ${f.trocas ? `Já trocaram ${reais(f.trocado)} em ${plural(f.trocas, 'pedido', 'pedidos')}.` : ''}</p>
+        <form data-f="fidelidade" class="${cx(sc.form, s.formFiel)}">${campo('fielPontos', 'A cada quantos pontos?', { valor: l.fielPontos, tipo: 'number', modo: 'numeric' })}${campo('fielValor', 'Ganha desconto de (R$)', { valor: campoReais(l.fielValor), modo: 'decimal' })}<div class="${c.largo}">${marcar('fielAtivo', 'Plano fidelidade funcionando na loja', l.fielAtivo)}</div><p class="${cx(s.notaFiel, c.largo)}">Mudar a regra vale também para os pontos que as clientes já têm.</p>${btn('Salvar plano', { submit: true })}</form></section>
+      <section class="${c.caixa}"><h2>Frete e Pix</h2><p class="${s.sub}">A compra média tem ${reais(r.qtd ? r.valorItens / r.qtd : 0)} em produtos.</p><form data-f="frete" class="${sc.form}">${campo('freteEconomico', 'Entrega econômica (R$)', { valor: campoReais(l.freteEconomico), modo: 'decimal' })}${campo('freteRapido', 'Entrega rápida (R$)', { valor: campoReais(l.freteRapido), modo: 'decimal' })}${campo('freteGratis', 'Grátis a partir de (R$)', { valor: campoReais(l.freteGratis), modo: 'decimal' })}${campo('descPix', 'Desconto no Pix (%)', { valor: l.descPix, tipo: 'number', modo: 'numeric' })}${btn('Salvar frete e Pix', { submit: true })}</form></section></div></div>`);
 }
 const previa = (p, pct) => { const novo = L.precoPromo(p, +pct || 0); return h`<span>De <s>${reais(p.de || p.preco)}</s></span><b>${reais(novo)}</b><span>No Pix, ${reais(L.precoPix(novo))}</span>`; };
+const pctDe = (p) => Math.round((1 - p.preco / p.de) * 100);
 acoes.promo = (el) => {
   const p = L.produto(el.dataset.id);
-  if (!p) return painel('Qual produto?', h`<div class="${sc.linhas}">${S.produtos.filter((x) => x.ativo && !x.de).map((x) => h`<button type="button" class="${cx(sc.linha, s.linhaBtn)}" data-a="promo" data-id="${x.id}">${foto(x.fotos[0], { pos: x.pos })}<span><b>${x.nome}</b>${reais(x.preco)}, ${L.disponivel(x)} em estoque</span>${ico('ir')}</button>`)}</div>`);
-  const pct = p.de ? Math.round((1 - p.preco / p.de) * 100) : 15;
+  if (!p) return painel('Qual produto?', h`<div data-acha><label class="${s.busca}">${ico('busca')}<span class="so-leitor">Buscar produto</span><input type="search" data-filtra placeholder="Escreva o nome" autocomplete="off"></label><div class="${sc.linhas}" data-ops>${S.produtos.filter((x) => x.ativo && !x.de).map((x) => h`<button type="button" class="${cx(sc.linha, s.linhaBtn)}" data-a="promo" data-id="${x.id}" data-t="${x.nome}">${foto(x.fotos[0], { pos: x.pos })}<span><b>${x.nome}</b>${reais(x.preco)}, ${L.disponivel(x)} em estoque</span>${ico('ir')}</button>`)}<p data-nada hidden>Nada com esse nome.</p></div></div>`);
+  const pct = p.de ? pctDe(p) : 15;
   painel(p.nome, h`<form data-f="promo" class="${sc.form}"><input type="hidden" name="id" value="${p.id}"><fieldset class="${cx(s.tipos, s.pcts, c.largo)}"><legend>Quanto de desconto?</legend>${[10, 15, 20, 30].map((n) => h`<label><input type="radio" name="atalho" value="${n}" data-pct ${n === pct ? h`checked` : ''}><span>${n}%</span></label>`)}</fieldset>
     ${campo('pct', 'Outro valor (%)', { valor: pct, tipo: 'number', modo: 'numeric', largo: true })}<div class="${cx(s.previa, c.largo)}" data-previa="${p.id}" aria-live="polite">${previa(p, pct)}</div><p class="${c.largo}">Confira se o preço novo ainda cobre o que você pagou no produto.</p>${btn('Colocar em promoção', { submit: true })}</form>${p.de ? btn('Tirar da promoção', { a: 'tirarPromo', d: { id: p.id }, tipo: 'perigoClaro' }) : ''}`);
 };
@@ -107,6 +175,7 @@ export function mexeuPromo(t) {
 formularios.promo = (d) => { const p = L.fazerPromocao(d.id, d.pct); fecharPainel(); nav.atualizar(); toast(`${p.nome} agora por ${reais(p.preco)}`); };
 acoes.tirarPromo = (el) => { L.tirarPromocao(el.dataset.id); fecharPainel(); nav.atualizar(); toast('Voltou ao preço normal'); };
 formularios.cupomDona = (d) => { L.salvarCupom(d); nav.atualizar(); toast('Cupom salvo'); };
+formularios.fidelidade = (d) => { L.salvarFidelidade(d); nav.atualizar(); toast(d.fielAtivo ? 'Plano fidelidade salvo. A loja já mudou.' : 'Plano fidelidade desligado'); };
 formularios.frete = (d) => { L.salvarFrete(d); nav.atualizar(); toast('Frete e Pix salvos. A loja já mudou.'); };
 
 /* ---------- Pedidos ---------- */
@@ -121,12 +190,11 @@ function quadro(q) {
   const limite = Date.now() - 7 * 86400000;
   const de = (k) => { const l = S.pedidos.filter((p) => p.status === k && (k !== 'entregue' || new Date(p.historico.at(-1).em) > limite)); return k === 'entregue' ? l : l.reverse(); };
   const cols = COLS.map(([k, t]) => [k, t, de(k)]); const ini = q.c || cols.find(([k, , l]) => ['pago', 'separando', 'pronto'].includes(k) && l.length)?.[0] || 'pago';
-  return tela('pedidos', 'Pedidos', h`${vista('q')}
-    <nav class="${s.abasQ}" aria-label="Etapas" data-rola>${cols.map(([k, t, l]) => h`<button type="button" class="${s['q-' + k]}" data-a="irColuna" data-c="${k}" data-k="col-${k}" ${k === ini ? h`aria-current="true"` : ''}>${t} <b>${l.length}</b></button>`)}</nav>
-    <div class="${s.quadro}" data-quadro="${ini}" data-rola>${cols.map(([k, t, l]) => h`<section class="${cx(s.colQ, s['q-' + k])}" data-col="${k}" aria-label="${t}"><h2>${t}<b>${l.length}</b></h2><div>${l.length ? l.map((p) => h`<article class="${s.cartaoQ}" draggable="${String(!!PROX(p))}" data-pega="${p.cod}">
+  return tela('pedidos', 'Pedidos', h`<nav class="${s.abasQ}" aria-label="Etapas" data-rola>${cols.map(([k, t, l]) => h`<button type="button" class="${s['q-' + k]}" data-a="irColuna" data-c="${k}" data-k="col-${k}" ${k === ini ? h`aria-current="true"` : ''}>${t} <b>${l.length}</b></button>`)}</nav>
+    <div class="${s.quadro}" data-quadro="${ini}" data-rola>${cols.map(([k, t, l]) => h`<section class="${cx(s.colQ, s['q-' + k])}" data-col="${k}" aria-label="${t}"><h2>${t}<b>${l.length}</b></h2><div data-rola>${l.length ? l.map((p) => h`<article class="${s.cartaoQ}" draggable="${String(!!(PROX(p) || L.etapaAnterior(p)))}" data-pega="${p.cod}">
       <a href="#/dona/pedido/${p.cod}" draggable="false"><b>${p.cliente.nome}</b><span>${p.cod}, ${faz(p.historico.at(-1).em)}</span></a><div class="${sc.pilha}">${p.itens.slice(0, 4).map((i) => foto(i.foto, { pos: i.pos }))}</div>
       <p><span>${plural(p.itens.reduce((a, i) => a + i.qtd, 0), 'item', 'itens')}</span><strong>${reais(L.totais(p).total)}</strong></p><p>${ico(L.ehRetirada(p) ? 'loja' : 'caminhao')}<span>${p.entrega.nome}</span></p>${PROX(p) ? btn(PROX(p), { a: 'avancar', d: { cod: p.cod } }) : ''}</article>`) : h`<p class="${s.vazioQ}">Nada nesta etapa</p>`}</div></section>`)}</div>
-    <p class="${s.nota}">No computador, arraste o cartão para a próxima etapa. No celular, passe para o lado e use o botão. Entregues mostra só os últimos 7 dias. <a href="#/dona/pedidos?v=lista&f=cancelado">Ver cancelados</a></p>`, { depois: () => irColuna(ini, true) });
+    <p class="${cx(s.nota, s.notaQ)}"><span>Arraste o cartão para a etapa do lado. Errou? Toque em Desfazer. </span>Entregues: últimos 7 dias. <a href="#/dona/pedidos?v=lista&f=cancelado">Ver cancelados</a></p>`, { lado: vista('q'), cheia: true, depois: () => irColuna(ini, true) });
 }
 export function irColuna(k, jaEsta) {
   const q = $('[data-quadro]'); const col = $(`[data-col="${k}"]`, q); if (!col) return;
@@ -145,18 +213,19 @@ acoes.irColuna = (el) => irColuna(el.dataset.c);
 export async function soltou(cod, destino) {
   const p = L.pedido(cod); if (!p || p.status === destino) return;
   const prox = { pago: 'separando', separando: 'pronto', pronto: L.ehRetirada(p) ? 'entregue' : 'enviado', enviado: 'entregue' }[p.status];
-  if (prox !== destino) return toast(p.status === 'aguardando' ? 'Este pedido só anda depois do pagamento.' : `Um passo por vez. O próximo é “${L.nomeStatus(p, prox)}”.`, { ruim: true });
-  await acoes.avancar({ dataset: { cod } });
+  if (L.etapaAnterior(p) === destino) return acoes.voltarEtapa({ dataset: { cod } });
+  if (prox !== destino) return toast(p.status === 'aguardando' ? 'Este pedido só anda depois do pagamento.' : prox ? `Um passo por vez. O próximo é “${L.nomeStatus(p, prox)}”.` : 'Este pedido já terminou. Só dá para voltar uma etapa.', { ruim: true });
+  await acoes.avancar({ dataset: { cod, arrastou: '1', para: COLS.find(([k]) => k === destino)[1] } });
 }
 export function pedidos({ q }) {
   if (q.v !== 'lista' && !q.f) return quadro(q);
   const max = q.tudo ? Infinity : 30;
   const f = FILTROS.find((x) => x[0] === (q.f || '')) || FILTROS[0];
   const ps = S.pedidos.filter(f[2]).filter((p) => bate(`${p.cod} ${p.cliente.nome} ${p.cliente.email}`, q.q));
-  return tela('pedidos', 'Pedidos', h`${vista('l')}${chips('#/dona/pedidos?v=lista', FILTROS.map(([k, t, fn]) => [k, t, S.pedidos.filter(fn).length]), q.f)}${campoBusca('Buscar por nome ou código', q.q)}
+  return tela('pedidos', 'Pedidos', h`${chips('#/dona/pedidos?v=lista', FILTROS.map(([k, t, fn]) => [k, t, S.pedidos.filter(fn).length]), q.f)}${campoBusca('Buscar por nome ou código', q.q)}
     ${ps.length ? h`<div class="${s.tab} ${s.tabPed}" role="table" aria-label="Pedidos"><div role="row" class="${s.cab}">${['Pedido', 'Cliente', 'Situação', 'Pagamento', 'Total', 'Próximo passo'].map((t) => h`<span role="columnheader">${t}</span>`)}</div>
     ${ps.slice(0, max).map((p) => h`<div role="row"><span role="cell"><a href="#/dona/pedido/${p.cod}"><b>${p.cod}</b></a><small>${dataHora(p.em)}</small></span><span role="cell">${p.cliente.nome}<small>${p.entrega.nome}</small></span><span role="cell">${etiqueta(p)}</span><span role="cell" data-r="Pagamento">${L.ST_PAG[p.pagamento.status]}</span><span role="cell" data-r="Total"><b>${reais(L.totais(p).total)}</b></span><span role="cell">${PROX(p) ? btn(PROX(p), { a: 'avancar', d: { cod: p.cod }, tipo: 'claro' }) : btn('Ver pedido', { href: '#/dona/pedido/' + p.cod, tipo: 'claro' })}</span></div>`)}</div>${ps.length > max ? h`<p class="${s.maisP}">${btn(`Mostrar todos os ${ps.length}`, { href: `#/dona/pedidos?${new URLSearchParams({ ...q, v: 'lista', tudo: 1 })}`, tipo: 'claro' })}</p>` : ''}`
-    : vazio('caixa', 'Nenhum pedido aqui', 'Quando houver pedidos nesta situação, eles aparecem nesta tela.')}`);
+    : vazio('caixa', 'Nenhum pedido aqui', 'Quando houver pedidos nesta situação, eles aparecem nesta tela.')}`, { lado: vista('l') });
 }
 export function pedido({ cod }) {
   const p = L.pedido(cod);
@@ -171,9 +240,9 @@ export function pedido({ cod }) {
   }[p.status];
   return tela('pedidos', `Pedido ${p.cod}`, h`<div class="${sc.det}"><div class="${sc.detLado}">
     <section class="${cx(c.caixa, s.passo)}">${etiqueta(p)}<h2>${passo[0]}</h2><p>${passo[1]}</p>
-      ${p.status === 'pronto' && !L.ehRetirada(p) ? h`<form data-f="enviar"><input type="hidden" name="cod" value="${p.cod}">${campo('rastreio', 'Código de rastreio', { max: 30, dica: 'Para testar, use CH000000999BR.' })}${btn('Marcar como enviado', { submit: true, icone: 'caminhao' })}</form>` : PROX(p) ? btn(PROX(p), { a: 'avancar', d: { cod: p.cod }, icone: 'ok' }) : ''}</section>
+      ${p.status === 'pronto' && !L.ehRetirada(p) ? h`<form data-f="enviar"><input type="hidden" name="cod" value="${p.cod}">${campo('rastreio', 'Código de rastreio', { max: 30, dica: 'Para testar, use CH000000999BR.' })}${btn('Marcar como enviado', { submit: true, icone: 'caminhao' })}</form>` : PROX(p) ? btn(PROX(p), { a: 'avancar', d: { cod: p.cod }, icone: 'ok' }) : ''}${L.etapaAnterior(p) ? btn('Voltar uma etapa', { a: 'voltarEtapa', d: { cod: p.cod }, tipo: 'claro', icone: 'voltar' }) : ''}</section>
     <section class="${c.caixa}"><h2>Itens</h2>${sep ? h`<ul class="${s.separar}">${p.itens.map((i) => h`<li><label><input type="checkbox" data-separar="${p.cod}" value="${i.vid}" data-k="sep-${i.vid}" ${p.separados.includes(i.vid) ? h`checked` : ''}>${foto(i.foto, { pos: i.pos })}<span><b>${i.qtd} × ${i.nome}</b>${i.varNome}</span></label></li>`)}</ul>` : h`<ul class="${c.lista}">${p.itens.map(miniItem)}</ul>`}${contas(L.totais(p))}</section></div>
-    <div class="${sc.detLado}"><section class="${c.caixa}"><h2>Situação</h2><dl class="${c.contas}"><div><dt>Pagamento</dt><dd>${L.ST_PAG[p.pagamento.status]} (${p.pagamento.metodo === 'pix' ? 'Pix' : 'cartão'})</dd></div><div><dt>Envio</dt><dd>${L.ST_ENV[p.envio.status]}</dd></div>${p.envio.rastreio ? h`<div><dt>Rastreio</dt><dd>${p.envio.rastreio}</dd></div>` : ''}</dl>${linhaTempo(p)}</section>
+    <div class="${sc.detLado}"><section class="${c.caixa}"><h2>Situação</h2><dl class="${c.contas}"><div><dt>Pagamento</dt><dd>${L.ST_PAG[p.pagamento.status]} (${L.formaTxt(p.pagamento.metodo, p.pagamento.parcelas)})</dd></div><div><dt>Envio</dt><dd>${L.ST_ENV[p.envio.status]}</dd></div>${p.envio.rastreio ? h`<div><dt>Rastreio</dt><dd>${p.envio.rastreio}</dd></div>` : ''}</dl>${linhaTempo(p)}</section>
     <section class="${c.caixa}"><h2>Cliente</h2><p><b>${p.cliente.nome}</b><br>${p.cliente.tel}<br>${p.cliente.email}</p><h2>${p.entrega.nome}</h2><p>${p.endereco ? enderecoTxt(p.endereco) : 'A cliente vem buscar na loja.'}</p></section>
     ${p.status !== 'cancelado' && p.pagamento.status !== 'reembolsado' ? btn(p.pagamento.status === 'aprovado' ? (p.status === 'entregue' ? 'Reembolsar' : 'Cancelar e reembolsar') : 'Cancelar pedido', { a: 'cancelarDona', d: { cod: p.cod }, tipo: 'perigoClaro' }) : ''}</div></div>`, { pai: '#/dona/pedidos' });
 }
@@ -181,10 +250,20 @@ acoes.avancar = async (el) => {
   const p = L.pedido(el.dataset.cod);
   if (p.status === 'pronto' && !L.ehRetirada(p)) return painel('Enviar pedido', h`<form data-f="enviar"><p>${p.cliente.nome}, pedido ${p.cod}</p><input type="hidden" name="cod" value="${p.cod}">${campo('rastreio', 'Código de rastreio', { max: 30, dica: 'Para testar, use CH000000999BR.' })}${btn('Marcar como enviado', { submit: true, icone: 'caminhao' })}</form>`, { aoAbrir: (d) => $('#f-rastreio', d).focus() });
   const faltam = p.itens.filter((i) => !p.separados.includes(i.vid)).length;
+  const { arrastou, para } = el.dataset;
+  if (arrastou && !(p.status === 'separando' && faltam) && !(await confirmar(`Mover para “${para}”?`, `Pedido ${p.cod}, de ${p.cliente.nome}. A cliente vê essa mudança quando acompanha o pedido.`, 'Sim, mover', { nao: 'Não' }))) return;
   if (p.status === 'separando' && faltam && !(await confirmar('Já está tudo na caixa?', `${plural(faltam, 'item ainda não foi marcado', 'itens ainda não foram marcados')} como separado.`, 'Sim, embalei tudo'))) return;
-  L.avancar(p.cod); toast(`${p.cod}: ${L.nomeStatus(p)}`); nav.atualizar();
+  L.avancar(p.cod); nav.atualizar(); avisaPasso(p, `${p.cliente.nome.split(' ')[0]}: ${L.nomeStatus(p)}`);
 };
-formularios.enviar = (d) => { L.avancar(d.cod, d.rastreio); fecharPainel(); nav.atualizar(); toast('Enviado. A cliente já vê o rastreio.'); };
+const avisaPasso = (p, txt) => toast(txt, { acao: { a: 'desfazerPasso', cod: p.cod, rotulo: 'Desfazer' } });
+acoes.desfazerPasso = (el) => { const p = L.voltarEtapa(el.dataset.cod); nav.atualizar(); toast(`Desfeito. Voltou para: ${L.nomeStatus(p)}`); };
+acoes.voltarEtapa = async (el) => {
+  const p = L.pedido(el.dataset.cod); const ant = L.etapaAnterior(p); if (!ant) return;
+  const nome = COLS.find(([k]) => k === ant)[1];
+  if (!(await confirmar(`Voltar para “${nome}”?`, `Pedido ${p.cod}, de ${p.cliente.nome}.${ant === 'pronto' && p.envio.rastreio ? ' O código de rastreio será apagado e você cola de novo depois.' : ''}`, 'Sim, voltar etapa', { nao: 'Não' }))) return;
+  L.voltarEtapa(p.cod); nav.atualizar(); toast(`Voltou para: ${nome}`);
+};
+formularios.enviar = (d) => { const p = L.avancar(d.cod, d.rastreio); fecharPainel(); nav.atualizar(); avisaPasso(p, 'Enviado. A cliente já vê o rastreio.'); };
 acoes.cancelarDona = async (el) => {
   const p = L.pedido(el.dataset.cod); const pago = p.pagamento.status === 'aprovado'; const saiu = ['enviado', 'entregue'].includes(p.status);
   const r = await confirmar(p.status === 'entregue' ? 'Reembolsar a cliente?' : 'Cancelar o pedido?', pago ? `Devolvemos ${reais(L.totais(p).total)} para ${p.cliente.nome} (reembolso simulado).${saiu ? '' : ' Os produtos voltam para o estoque.'}` : 'Os produtos reservados voltam a ficar livres para venda.', pago ? 'Reembolsar' : 'Cancelar pedido', { perigo: true, extra: pago && saiu ? marcar('voltou', 'Os produtos já voltaram para a loja. Devolver ao estoque.') : '' });
@@ -193,10 +272,20 @@ acoes.cancelarDona = async (el) => {
 };
 
 /* ---------- Produtos ---------- */
-const abasP = (a) => h`<nav class="${s.chips}" aria-label="Seções"><a href="#/dona/produtos" data-troca ${a === 'p' ? h`aria-current="true"` : ''}>Produtos</a><a href="#/dona/estoque" data-troca ${a === 'e' ? h`aria-current="true"` : ''}>Estoque</a><a href="#/dona/categorias" data-troca ${a === 'c' ? h`aria-current="true"` : ''}>Categorias</a></nav>`;
+const abasP = (a) => h`<nav class="${s.chips}" aria-label="Seções"><a href="#/dona/produtos" data-troca ${a === 'p' ? h`aria-current="true"` : ''}>Produtos</a><a href="#/dona/categorias" data-troca ${a === 'c' ? h`aria-current="true"` : ''}>Categorias</a></nav>`;
 const chave = (a, id, ligado, nome) => h`<button type="button" role="switch" class="${s.chave}" data-a="${a}" data-id="${id}" data-k="${a}-${id}" aria-checked="${String(ligado)}" aria-label="${nome} aparece na loja"><i></i><span>${ligado ? 'Na loja' : 'Escondido'}</span></button>`;
 const abertos = new Set(); let primeira = true; // grupos abertos na tela Produtos
-export const abriuGrupo = (el) => (el.open ? abertos.add(el.dataset.grupo) : abertos.delete(el.dataset.grupo));
+export function abriuGrupo(el) {
+  if (el.open) return void abertos.add(el.dataset.grupo);
+  abertos.delete(el.dataset.grupo); if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); // fechou no meio da lista: volta para o título
+}
+// Na primeira vez: no computador abre tudo, no celular só o que for pedido
+const jaAbriu = new Set();
+function abrirNoInicio(tela, ids = []) {
+  if (jaAbriu.has(tela)) return; jaAbriu.add(tela);
+  (matchMedia('(min-width: 900px)').matches ? S.categorias.map((k) => k.id) : ids).forEach((id) => abertos.add(`${tela}-${id}`));
+}
+const grupoCat = (tela, k, resumo, dentro, buscando) => h`<details class="${cx(s.grupo, s.grupoE, corCat(k.id))}" ${buscando ? '' : h`data-grupo="${tela}-${k.id}"`} ${buscando || abertos.has(`${tela}-${k.id}`) ? h`open` : ''}><summary>${foto(k.foto, {})}<div><h2>${k.nome}</h2><p class="${s.resumoE}">${resumo}</p></div>${ico('baixo')}</summary>${dentro}</details>`;
 const estoqueTxt = (p) => { const n = L.disponivel(p); return h`<span class="${cx(!n && s.vermelho)}">${n ? `${n} em estoque` : 'Esgotado'}</span>`; };
 const linhaProd = (p) => h`<article class="${cx(s.linhaProd, !p.ativo && s.apagado)}">${foto(p.fotos[0], { pos: p.pos })}<div><h3><button type="button" data-a="editarProduto" data-id="${p.id}" data-k="ed-${p.id}" aria-label="Editar ${p.nome}">${p.nome}</button></h3><p><b>${reais(p.preco)}</b>${p.de ? h` <em>Promoção</em>` : ''} ${estoqueTxt(p)}</p></div>${chave('ligarProduto', p.id, p.ativo, p.nome)}</article>`;
 export function produtos({ q }) {
@@ -204,7 +293,7 @@ export function produtos({ q }) {
   const grupos = S.categorias.map((k) => [k, S.produtos.filter((p) => p.cat === k.id && bate(`${p.nome} ${k.nome}`, q.q))]).filter(([, l]) => l.length || !q.q);
   return tela('produtos', 'Produtos', h`<div class="${s.barra}">${abasP('p')}${btn('Novo produto', { a: 'editarProduto', icone: 'mais' })}</div>${campoBusca('Buscar produto', q.q)}
     ${grupos.length ? h`<div class="${s.grupos}">${grupos.map(([k, l]) => { const fim = l.filter((p) => !L.disponivel(p)).length; return h`<details class="${cx(s.grupo, corCat(k.id))}" ${q.q ? '' : h`data-grupo="${k.id}"`} ${q.q || abertos.has(k.id) ? h`open` : ''}><summary>${foto(k.foto, {})}<div><h2>${k.nome}</h2><p>${plural(l.length, 'produto', 'produtos')}${fim ? `, ${plural(fim, 'esgotado', 'esgotados')}` : ''}${k.ativo ? '' : ', categoria escondida'}</p><p class="${s.nomes}">${l.map((p) => p.nome).join(', ')}</p></div>${ico('baixo')}</summary>
-      <div>${l.map(linhaProd)}</div><footer><button type="button" class="${c.link}" data-a="editarProduto" data-cat="${k.id}">Adicionar produto</button><a class="${c.link}" href="#/dona/categoria/${k.id}">Abrir categoria</a></footer></details>`; })}</div>` : vazio('busca', 'Nenhum produto encontrado', 'Tente outro nome.')}`);
+      <div>${l.map(linhaProd)}</div></details>`; })}</div>` : vazio('busca', 'Nenhum produto encontrado', 'Tente outro nome.')}`);
 }
 acoes.ligarProduto = (el) => { const p = L.ligarProduto(el.dataset.id); nav.atualizar(); toast(p.ativo ? 'Voltou para a loja' : 'Escondido da loja'); };
 const linhaVar = (v = {}) => h`<div class="${s.linhaVar}" data-var="${v.id || ''}"><label>Nome<input data-vn value="${v.nome || ''}" maxlength="30" placeholder="Rosa, 50 ml, Único"></label>${v.id ? h`<p>${plural(L.livre(v), 'livre', 'livres')}</p>` : h`<label>Quantidade<input data-ve type="number" min="0" inputmode="numeric" value="0"></label><label class="${s.varData}">Validade, se tiver<input data-vd type="date"></label>`}<button type="button" class="${c.redondo}" data-a="tirarVar" aria-label="Remover opção ${v.nome || ''}">${ico('lixo')}</button></div>`;
@@ -215,11 +304,11 @@ acoes.editarProduto = (el) => {
   const p = L.produto(el.dataset.id); const cat = p?.cat || el.dataset.cat;
   painel(p ? 'Editar produto' : 'Novo produto', h`<form data-f="produto" class="${sc.form}"><input type="hidden" name="id" value="${p?.id || ''}">${seletorFoto(p?.fotos[0])}
     ${campo('nome', 'Nome', { valor: p?.nome, largo: true, max: 70 })}${campo('cat', 'Categoria', { valor: cat, largo: true, opcoes: S.categorias.map((k) => [k.id, k.nome + (k.ativo ? '' : ' (escondida)')]) })}
-    ${campo('preco', 'Preço (R$)', { valor: campoReais(p?.preco), modo: 'decimal' })}${campo('de', 'Preço antigo (R$)', { valor: campoReais(p?.de), modo: 'decimal', opcional: true, dica: 'Preencha para mostrar como oferta.' })}
+    ${campo('preco', 'Preço normal (R$)', { valor: campoReais(p?.de || p?.preco), modo: 'decimal' })}${campo('desconto', 'Desconto (%)', { valor: p?.de ? pctDe(p) : '', tipo: 'number', modo: 'numeric', opcional: true, dica: p?.de ? `Em promoção por ${reais(p.preco)}. Apague para voltar ao normal.` : 'Preencha só se for promoção.' })}
     ${campo('desc', 'Descrição', { valor: p?.desc, linhas: 3, largo: true, max: 300 })}${campo('detalhes', 'Detalhes, um por linha', { valor: p?.detalhes?.join('\n'), linhas: 3, largo: true, opcional: true })}
     ${campo('tipo', 'O que a cliente escolhe?', { valor: p?.tipo || '', largo: true, dica: 'Tom, Cor, Volume ou Tamanho.', max: 20 })}
     <div class="${cx(s.vars, c.largo)}"><p>Opções</p><div data-vars>${(p?.vars || [{}]).map(linhaVar)}</div><p class="${c.erro}" data-erro="vars"></p><button type="button" class="${c.link}" data-a="maisVar">Adicionar opção</button>${p ? h`<small>Para mudar a quantidade ou a validade, use a tela Estoque.</small>` : ''}</div>
-    <div class="${c.largo}">${marcar('ativo', 'Mostrar na loja', p ? p.ativo : true)}</div>${btn('Salvar produto', { submit: true })}</form>${p ? h`<div class="${c.acoesPainel}">${btn(p.de ? 'Mudar promoção' : 'Fazer promoção', { a: 'promo', d: { id: p.id }, tipo: 'claro', icone: 'etiqueta' })}${btn('Excluir produto', { a: 'excluirProduto', d: { id: p.id }, tipo: 'perigoClaro', icone: 'lixo' })}</div>` : ''}`, { largo: true });
+    <div class="${c.largo}">${marcar('ativo', 'Mostrar na loja', p ? p.ativo : true)}</div>${btn('Salvar produto', { submit: true })}</form>${p ? h`<div class="${c.acoesPainel}">${btn('Excluir produto', { a: 'excluirProduto', d: { id: p.id }, tipo: 'perigoClaro', icone: 'lixo' })}</div>` : ''}`, { largo: true });
 };
 acoes.excluirProduto = async (el) => {
   const p = L.produto(el.dataset.id);
@@ -247,6 +336,12 @@ export async function receberArquivo(input) {
 }
 formularios.produto = (d, form) => {
   d.vars = $$('[data-var]', form).map((l) => ({ id: l.dataset.var, nome: $('[data-vn]', l).value, estoque: $('[data-ve]', l)?.value, validade: $('[data-vd]', l)?.value }));
+  const cheio = L.paraCentavos(d.preco); const pct = d.desconto === '' ? 0 : Number(d.desconto); const velho = L.produto(d.id);
+  if (d.desconto !== '' && !(Number.isInteger(pct) && pct >= 1 && pct <= 70)) throw new L.ErroCampo('desconto', 'Use um número entre 1 e 70, ou deixe vazio.');
+  if (pct && cheio > 0) { // mesmo preço e mesmo desconto: não mexe nos centavos
+    const igual = velho?.de === cheio && pctDe(velho) === pct;
+    d.de = campoReais(cheio); d.preco = campoReais(igual ? velho.preco : L.precoPromo({ preco: cheio }, pct));
+  }
   L.salvarProduto(d, d.id); fecharPainel(); nav.atualizar(); toast('Produto salvo. A loja já mudou.');
 };
 
@@ -256,8 +351,8 @@ export function categoria({ id }) {
   const k = L.categoria(id); const volta = { pai: '#/dona/categorias' };
   if (!k) return tela('produtos', 'Categoria', vazio('grade', 'Categoria não encontrada', 'Ela pode ter sido excluída.', btn('Ver categorias', { href: '#/dona/categorias' })), volta);
   const ps = S.produtos.filter((p) => p.cat === id);
-  return tela('produtos', k.nome, h`<section class="${cx(s.topoCat, corCat(id))}">${foto(k.foto, {})}<div><p>${plural(ps.length, 'produto', 'produtos')}</p>${chave('ligarCategoria', id, k.ativo, k.nome)}</div><div class="${s.topoCatBtns}">${btn('Adicionar produto', { a: 'editarProduto', d: { cat: id }, icone: 'mais' })}${btn('Editar', { a: 'editarCategoria', d: { id }, tipo: 'claro' })}<button type="button" class="${c.redondo}" data-a="excluirCategoria" data-id="${id}" aria-label="Excluir categoria">${ico('lixo')}</button></div></section>
-    ${ps.length ? h`<div class="${s.cards}">${ps.map((p) => h`<article class="${cx(s.card, !p.ativo && s.apagado)}">${foto(p.fotos[0], { pos: p.pos })}<div><h2>${p.nome}</h2><p><b>${reais(p.preco)}</b>${p.de ? h` <s>${reais(p.de)}</s>` : ''}</p><p>${estoqueTxt(p)}</p></div><p class="${s.descP}">${p.desc}</p><div class="${s.cardBtns}">${chave('ligarProduto', p.id, p.ativo, p.nome)}<span>${btn('Promoção', { a: 'promo', d: { id: p.id }, tipo: 'claro' })}${btn('Editar', { a: 'editarProduto', d: { id: p.id }, tipo: 'claro' })}</span></div></article>`)}</div>` : vazio('caixa', 'Nenhum produto ainda', 'Adicione o primeiro produto desta categoria.', btn('Adicionar produto', { a: 'editarProduto', d: { cat: id }, icone: 'mais' }))}`, volta);
+  return tela('produtos', k.nome, h`<section class="${cx(s.topoCat, corCat(id))}">${foto(k.foto, {})}<div><p>${plural(ps.length, 'produto', 'produtos')}${k.ativo ? '' : ', categoria escondida'}</p></div>${btn('Novo produto', { a: 'editarProduto', d: { cat: id }, icone: 'mais' })}</section>
+    ${ps.length ? h`<div class="${s.cards}">${ps.map((p) => h`<article class="${cx(s.card, !p.ativo && s.apagado)}">${foto(p.fotos[0], { pos: p.pos })}<div><h2>${p.nome}</h2><p><b>${reais(p.preco)}</b>${p.de ? h` <s>${reais(p.de)}</s>` : ''}</p><p>${estoqueTxt(p)}</p></div><p class="${s.descP}">${p.desc}</p><div class="${s.cardBtns}">${chave('ligarProduto', p.id, p.ativo, p.nome)}${btn('Editar', { a: 'editarProduto', d: { id: p.id }, tipo: 'claro' })}</div></article>`)}</div>` : vazio('caixa', 'Nenhum produto ainda', 'Toque em Novo produto para colocar o primeiro.')}`, volta);
 }
 acoes.excluirCategoria = (el) => {
   const k = L.categoria(el.dataset.id); const n = S.produtos.filter((p) => p.cat === k.id).length; const outras = S.categorias.filter((x) => x !== k);
@@ -270,27 +365,41 @@ acoes.editarCategoria = (el) => { const k = L.categoria(el.dataset.id); painel(k
 formularios.categoria = (d) => { L.salvarCategoria(d, d.id); fecharPainel(); nav.atualizar(); toast('Categoria salva'); };
 
 /* ---------- Estoque ---------- */
-const TIPO = { entrada: 'Entrada', perda: 'Saiu sem vender', loja: 'Venda no balcão', site: 'Venda no site', devolucao: 'Devolução' };
-export function estoque({ q: q0 }) {
-  const q = q0;
-  const abas = chips('#/dona/estoque', [['', 'Tudo'], ['baixo', 'Estoque baixo', L.estoqueBaixo().length], ['validade', 'Validade', L.vencendo(30).length], ['historico', 'Histórico']], q.f);
-  const acts = h`${abasP('e')}<div class="${s.acts}">${btn('Entrada', { a: 'movimento', d: { tipo: 'entrada' }, icone: 'mais' })}${btn('Tirar do estoque', { a: 'movimento', d: { tipo: 'perda' }, tipo: 'claro', icone: 'menos' })}</div>`;
-  if (q.f === 'historico') return tela('estoque', 'Estoque', h`${acts}${abas}<ul class="${s.hist}">${S.movimentos.slice(0, 100).map((m) => h`<li><b class="${m.qtd > 0 ? s.verde : s.vermelho}">${m.qtd > 0 ? '+' : ''}${m.qtd}</b><div><b>${m.nome}</b><span>${m.varNome}. ${TIPO[m.tipo]}${m.obs ? `: ${m.obs}` : ''}</span></div><time datetime="${m.em}">${dataHora(m.em)}</time></li>`)}</ul>`);
-  if (q.f === 'validade') return tela('estoque', 'Estoque', h`${acts}${abas}${campoBusca('Buscar na validade', q.q)}${listaValidade(q)}`);
-  const ls = S.produtos.flatMap((p) => p.vars.map((v) => ({ p, v }))).filter(({ p, v }) => bate(`${p.nome} ${v.nome}`, q.q) && (q.f !== 'baixo' || (p.ativo && L.livre(v) <= S.loja.estoqueBaixo)));
-  return tela('estoque', 'Estoque', h`${acts}${abas}${campoBusca('Buscar no estoque', q.q)}${ls.length ? h`<div class="${s.tab} ${s.tabEst}" role="table" aria-label="Estoque"><div role="row" class="${s.cab}">${['Produto', 'Na loja', 'Reservado', 'Livre', 'Ações'].map((t) => h`<span role="columnheader">${t}</span>`)}</div>${ls.map(({ p, v }) => h`<div role="row"><span role="cell" class="${s.celProd}">${foto(p.fotos[0], { pos: p.pos })}<span><b>${p.nome}</b><small>${v.nome}${v.lotes?.length ? `. ${L.diasPara(v.lotes[0].ate) < 0 ? 'Venceu' : 'Vence'} em ${dia(v.lotes[0].ate)}` : ''}</small></span></span><span role="cell" data-r="Na loja">${v.estoque}</span><span role="cell" data-r="Reservado">${v.reservado}</span><span role="cell" data-r="Livre"><b class="${cx(L.livre(v) <= S.loja.estoqueBaixo && s.vermelho)}">${L.livre(v)}</b></span><span role="cell" class="${s.celBtns}">${btn('Repor', { a: 'movimento', d: { tipo: 'entrada', pid: p.id, vid: v.id }, tipo: 'claro' })}${L.livre(v) ? btn('Tirar', { a: 'movimento', d: { tipo: 'perda', pid: p.id, vid: v.id }, tipo: 'claro' }) : ''}</span></div>`)}</div>` : vazio('estoque', 'Nada por aqui', 'Nenhum item combina com esse filtro.')}`);
+const TIPO = { entrada: 'Entrada', perda: 'Saiu sem vender', loja: 'Venda no balcão', cancelada: 'Venda no balcão', site: 'Venda no site', devolucao: 'Devolução' };
+const nBaixo = () => new Set(L.estoqueBaixo().map(({ p }) => p.id)).size;
+const ehBaixo = (v) => L.livre(v) <= S.loja.estoqueBaixo;
+function linhaEst(p, so = () => true) {
+  const res = p.vars.reduce((t, v) => t + v.reservado, 0); const venc = p.vars.reduce((t, v) => t + L.vencidos(v), 0); const d = { pid: p.id };
+  const obs = [res && plural(res, 'reservado em pedido', 'reservados em pedidos'), venc && plural(venc, 'vencido', 'vencidos')].filter(Boolean).join(', ');
+  return h`<li>${foto(p.fotos[0], { pos: p.pos })}<div><h3>${p.nome}</h3><p class="${s.ops}">${p.vars.filter(so).map((v) => h`<span class="${cx(ehBaixo(v) && s.baixo)}">${v.nome} <b>${L.livre(v) || 'esgotado'}</b></span>`)}</p>${obs ? h`<small>${obs}</small>` : ''}</div>
+    <p class="${s.estBtns}">${btn('Repor', { a: 'movimento', d: { ...d, tipo: 'entrada' }, tipo: 'claro', icone: 'mais' })}${btn('Tirar', { a: 'movimento', d: { ...d, tipo: 'perda' }, tipo: 'claro', icone: 'menos', desligado: !L.disponivel(p) })}</p></li>`;
 }
-const FAIXAS_V = [['v-ruim', 'Já venceram', (d) => d < 0], ['v-perto', 'Vencem em até 30 dias', (d) => d >= 0 && d <= 30], ['v-medio', 'Vencem de 31 a 90 dias', (d) => d > 30 && d <= 90], ['v-longe', 'Depois de 90 dias', (d) => d > 90 && d < Infinity], ['v-sem', 'Sem data de validade', (d) => d === Infinity]];
+export function estoque({ q }) {
+  const abas = chips('#/dona/estoque', [['', 'Tudo'], ['baixo', 'Estoque baixo', nBaixo()], ['validade', 'Validade', L.vencendo(30).length], ['historico', 'Histórico']], q.f);
+  if (q.f === 'historico') { const [ls, mais] = corta('hist-' + (q.q || ''), S.movimentos.filter((m) => bate(`${m.nome} ${m.varNome}`, q.q))); return tela('estoque', 'Estoque', h`${abas}<p class="${s.nota}">Tudo o que entrou e saiu, do mais novo para o mais antigo.</p>${campoBusca('Escreva o nome do produto', q.q)}<ul class="${s.hist}" aria-label="Histórico do estoque">${ls.map((m) => h`<li><b class="${m.qtd > 0 ? s.verde : s.vermelho}">${m.qtd > 0 ? '+' : ''}${m.qtd}</b><div><b>${m.nome}</b><span>${m.varNome}. ${TIPO[m.tipo]}${m.obs ? `: ${m.obs}` : ''}</span></div><time datetime="${m.em}">${dataHora(m.em)}</time></li>`)}</ul>${mais}`); }
+  if (q.f === 'validade') return tela('estoque', 'Estoque', h`${abas}${campoBusca('Escreva o nome do produto', q.q)}${listaValidade(q)}`);
+  const acha = (p) => bate(`${p.nome} ${p.vars.map((v) => v.nome).join(' ')}`, q.q); const nada = vazio('estoque', 'Nada por aqui', q.q ? 'Nenhum produto com esse nome.' : 'Nenhum produto com estoque baixo.');
+  const busca = campoBusca('Escreva o nome do produto', q.q);
+  if (q.f === 'baixo') { const l = S.produtos.filter((p) => p.ativo && p.vars.some(ehBaixo) && acha(p)).sort((a, b) => Math.min(...a.vars.map(L.livre)) - Math.min(...b.vars.map(L.livre))); return tela('estoque', 'Estoque', h`${abas}${busca}${l.length ? h`<ul class="${s.est}">${l.map((p) => linhaEst(p, ehBaixo))}</ul>` : nada}`); }
+  const grupos = S.categorias.map((k) => [k, S.produtos.filter((p) => p.cat === k.id && acha(p))]).filter(([, l]) => l.length);
+  abrirNoInicio('est');
+  const resumo = (l) => { const n = l.filter((p) => p.ativo && p.vars.some(ehBaixo)).length; return h`<span>${plural(l.length, 'produto', 'produtos')}</span>${n ? h`<b class="${s.vermelho}">${n} com estoque baixo</b>` : ''}`; };
+  return tela('estoque', 'Estoque', h`${abas}${busca}${grupos.length ? h`<div class="${s.gruposEst}">${grupos.map(([k, l]) => grupoCat('est', k, resumo(l), h`<ul class="${s.est}">${l.map((p) => linhaEst(p))}</ul>`, q.q))}</div>` : nada}`);
+}
+const PRAZOS = [['', 'Precisa de atenção', (d) => d <= 90], ['venceu', 'Já venceram', (d) => d < 0], ['30', 'Até 30 dias', (d) => d >= 0 && d <= 30], ['90', 'De 31 a 90 dias', (d) => d > 30 && d <= 90], ['sem', 'Sem data', (d) => d === Infinity], ['tudo', 'Todos', () => true]];
+const corPrazo = (d) => (d < 0 ? s['v-ruim'] : d <= 30 ? s['v-perto'] : d <= 90 ? s['v-medio'] : '');
 const quando = (x) => (x.dias === Infinity ? 'Sem data' : x.dias < 0 ? `Venceu há ${plural(-x.dias, 'dia', 'dias')}` : x.dias === 0 ? 'Vence hoje' : x.dias <= 90 ? `Vence em ${plural(x.dias, 'dia', 'dias')}` : `Vence em ${dia(x.ate)}`);
 function listaValidade(q) {
-  const todos = L.validades().filter(({ p, v }) => bate(`${p.nome} ${v.nome}`, q.q)); let algum = false;
-  const item = (x) => { const d = { pid: x.p.id, vid: x.v.id, ate: x.ate }; return h`<li>${foto(x.p.fotos[0], { pos: x.p.pos })}<div><b>${x.p.nome}</b><span>${x.v.nome}, ${plural(x.qtd, 'unidade', 'unidades')}</span><strong>${quando(x)}</strong>${x.dias <= 90 ? h`<span>${dia(x.ate)}</span>` : ''}</div>
+  const acha = L.validades().filter(({ p, v }) => bate(`${p.nome} ${v.nome}`, q.q)); const pz = PRAZOS.find((x) => x[0] === (q.pz || '')) || PRAZOS[0];
+  const l = q.q && !pz[0] ? acha : acha.filter((x) => pz[2](x.dias)); // ao buscar, procura em todas as datas
+  const item = (x) => { const d = { pid: x.p.id, vid: x.v.id, ate: x.ate }; return h`<li class="${corPrazo(x.dias)}">${foto(x.p.fotos[0], { pos: x.p.pos })}<div><b>${x.p.nome}</b><span>${x.v.nome}, ${plural(x.qtd, 'unidade', 'unidades')}</span><strong>${quando(x)}</strong>${x.dias <= 90 ? h`<span>${dia(x.ate)}</span>` : ''}</div>
     <p>${x.dias < 0 ? btn('Dar baixa', { a: 'baixarLote', d }) : x.dias <= 90 ? btn(x.p.de ? 'Mudar promoção' : 'Fazer promoção', { a: 'promo', d: { id: x.p.id }, tipo: x.p.de ? 'claro' : '' }) : ''}${btn(x.ate ? 'Mudar data' : 'Pôr data', { a: 'mudarValidade', d, tipo: 'claro' })}</p></li>`; };
-  return h`${FAIXAS_V.map(([cls, t, f], i) => {
-    const l = todos.filter((x) => f(x.dias)); if (!l.length) return ''; algum = true;
-    const lista = h`<ul class="${s.lotes}">${l.map(item)}</ul>`; const topo = h`${t} <em>${l.length}</em>`;
-    return i < 3 || q.q ? h`<section class="${cx(s.faixaV, s[cls])}"><h2>${topo}</h2>${lista}</section>` : h`<details class="${cx(s.faixaV, s[cls])}" data-grupo="${cls}" ${abertos.has(cls) ? h`open` : ''}><summary><h2>${topo}</h2>${ico('baixo')}</summary>${lista}</details>`;
-  })}${algum ? h`<p class="${s.nota}">Na venda, sai primeiro o que vence antes. O que já venceu não pode ser comprado na loja.</p>` : vazio('validade', 'Nada por aqui', 'Nenhum item combina com a busca.')}`;
+  const grupos = S.categorias.map((k) => [k, l.filter((x) => x.p.cat === k.id)]).filter(([, x]) => x.length);
+  abrirNoInicio('val', grupos.filter(([, x]) => x.some((i) => i.dias < 0)).map(([k]) => k.id)); // no celular, já abre onde algo venceu
+  const conta = (x, f) => x.filter((i) => f(i.dias)).length;
+  const resumo = (x) => { const v = conta(x, (n) => n < 0); const p = conta(x, (n) => n >= 0 && n <= 30); const o = x.length - v - p; return h`${v ? h`<b class="${s.vermelho}">${plural(v, 'vencido', 'vencidos')}</b>` : ''}${p ? h`<b class="${s.perto}">${plural(p, 'vence', 'vencem')} em até 30 dias</b>` : ''}${o ? h`<span>${v || p ? plural(o, 'outro', 'outros') : plural(o, 'item', 'itens')}</span>` : ''}`; };
+  return h`${chips('#/dona/estoque?f=validade', PRAZOS.map(([k, t, f]) => [k, t, conta(acha, f)]), pz[0], 'pz')}
+    ${grupos.length ? h`<div class="${s.gruposEst}">${grupos.map(([k, x]) => grupoCat('val', k, resumo(x), h`<ul class="${s.lotes}">${x.map(item)}</ul>`, q.q))}</div><p class="${s.nota}">Na venda, sai primeiro o que vence antes. O que já venceu não pode ser comprado na loja.</p>` : vazio('validade', 'Nada por aqui', q.q ? 'Nenhum item combina com a busca.' : 'Nenhum produto neste prazo.')}`;
 }
 acoes.baixarLote = async (el) => {
   const { pid, vid, ate } = el.dataset; const x = L.validades().find((y) => y.v.id === vid && y.ate === ate);
@@ -302,29 +411,80 @@ acoes.mudarValidade = (el) => {
   painel('Validade', h`<form data-f="validade" class="${sc.form}"><p class="${c.largo}">${p.nome}, ${v.nome}</p><input type="hidden" name="pid" value="${pid}"><input type="hidden" name="vid" value="${vid}"><input type="hidden" name="de" value="${ate}">${campo('validade', 'Vence em', { tipo: 'date', valor: ate, largo: true, dica: 'Deixe vazio se este produto não vence.' })}${btn('Salvar data', { submit: true })}</form>`);
 };
 formularios.validade = (d) => { L.mudarValidade(d.pid, d.vid, d.de, d.validade); fecharPainel(); nav.atualizar(); toast('Validade salva'); };
-// tipo: 'entrada' (chegou mercadoria) ou 'perda' (saiu sem vender). A venda no balcão tem tela própria.
+// tipo: 'entrada' (repor) ou 'perda' (tirar sem vender). A venda no balcão tem tela própria.
 const MOTIVOS = ['Quebrou ou vazou', 'Virou amostra', 'Sumiu ou foi roubado', 'Uso próprio ou presente', 'Contagem estava errada'];
-const opcoesVar = (soLivres, txt) => S.produtos.flatMap((p) => p.vars.filter((v) => !soLivres || L.livre(v)).map((v) => [`${p.id}|${v.id}`, `${p.nome}, ${v.nome} (${txt(p, v)})`])).sort((a, b) => a[1].localeCompare(b[1]));
 acoes.movimento = (el) => {
-  const { tipo, pid, vid } = el.dataset; const entrada = tipo === 'entrada';
-  painel(entrada ? 'Entrada de estoque' : 'Tirar do estoque', h`<form data-f="movimento" class="${sc.form}"><input type="hidden" name="tipo" value="${tipo}"><p class="${c.largo}">${entrada ? 'Use quando chegar mercadoria.' : h`Use quando um produto sai sem ser vendido. Se ele venceu, dê baixa em <a href="#/dona/estoque?f=validade">Validade</a>.`}</p>
-    ${campo('vid', 'Produto', { opcoes: opcoesVar(!entrada, (p, v) => `tem ${L.livre(v)}`), valor: pid ? `${pid}|${vid}` : '', largo: true })}${entrada ? '' : campo('motivo', 'O que aconteceu?', { opcoes: MOTIVOS.map((m) => [m, m]), largo: true })}
-    ${campo('qtd', 'Quantidade', { tipo: 'number', valor: 1, modo: 'numeric', largo: true })}${entrada ? campo('validade', 'Validade', { tipo: 'date', opcional: true, largo: true, dica: 'Está na embalagem. Deixe vazio se o produto não vence.' }) : ''}${campo('obs', 'Observação', { opcional: true, largo: true, max: 60 })}${btn(entrada ? 'Registrar entrada' : 'Tirar do estoque', { submit: true })}</form>`);
+  const { tipo, pid } = el.dataset; const entrada = tipo === 'entrada'; const p = L.produto(pid);
+  const ini = entrada ? [...p.vars].sort((a, b) => L.livre(a) - L.livre(b))[0] : p.vars.find((v) => L.livre(v));
+  painel(entrada ? 'Repor estoque' : 'Tirar do estoque', h`<form data-f="movimento" class="${sc.form}"><input type="hidden" name="tipo" value="${tipo}"><div class="${cx(s.qual, c.largo)}">${foto(p.fotos[0], { pos: p.pos })}<p><b>${p.nome}</b>${entrada ? 'Chegou mercadoria nova.' : 'Saiu sem ser vendido.'}</p></div>
+    <fieldset class="${cx(s.tipos, c.largo)}"><legend>${p.tipo}</legend>${p.vars.map((v) => h`<label><input type="radio" name="vid" value="${p.id}|${v.id}" ${v === ini ? h`checked` : ''} ${!entrada && !L.livre(v) ? h`disabled` : ''}><span>${v.nome}<small>tem ${L.livre(v)}</small></span></label>`)}</fieldset>
+    ${campo('qtd', 'Quantidade', { tipo: 'number', valor: 1, modo: 'numeric', largo: true })}${entrada ? campo('validade', 'Validade', { tipo: 'date', opcional: true, largo: true, dica: 'Está na embalagem. Deixe vazio se o produto não vence.' }) : campo('motivo', 'O que aconteceu?', { opcoes: MOTIVOS.map((m) => [m, m]), largo: true })}
+    ${campo('obs', 'Observação', { opcional: true, largo: true, max: 60 })}${btn(entrada ? 'Repor' : 'Tirar do estoque', { submit: true })}${entrada ? '' : h`<p class="${cx(c.largo, s.sub)}">Venceu? Dê baixa em <a href="#/dona/estoque?f=validade">Validade</a>.</p>`}</form>`);
 };
-formularios.movimento = (d) => { const [pid, vid] = (d.vid || '').split('|'); L.movimentar(pid, vid, d.tipo, d.qtd, [d.motivo, d.obs?.trim()].filter(Boolean).join('. '), d.validade); fecharPainel(); nav.atualizar(); toast(d.tipo === 'entrada' ? 'Entrada registrada' : 'Baixa registrada'); };
+formularios.movimento = (d) => { const [pid, vid] = (d.vid || '').split('|'); L.movimentar(pid, vid, d.tipo, d.qtd, [d.motivo, d.obs?.trim()].filter(Boolean).join('. '), d.validade); fecharPainel(); nav.atualizar(); toast(d.tipo === 'entrada' ? 'Estoque reposto' : 'Saiu do estoque'); };
 
 /* ---------- Vendas no balcão ---------- */
+let sacola = []; // o que está sendo vendido agora: [{ pid, vid, qtd }]
+const linhasVenda = () => sacola.map((i) => ({ ...i, ...L.acharVar(i.pid, i.vid) })).filter((i) => i.v);
+const itensTxt = (x) => x.itens.map((m) => `${-m.qtd}x ${m.nome}${m.varNome === 'Único' ? '' : `, ${m.varNome}`}`).join('. ');
+const sacolaHtml = () => linhasVenda().map(({ p, v, qtd }) => {
+  const b = (n, i, rot, k, fim) => h`<button type="button" data-a="qtdVenda" data-vid="${v.id}" data-n="${n}" data-k="${k}-${v.id}" aria-label="${rot} ${p.nome}, ${v.nome}" ${fim ? h`disabled` : ''}>${ico(i)}</button>`;
+  return h`<li>${foto(p.fotos[0], { pos: p.pos })}<div><b>${p.nome}</b><span>${v.nome}</span><strong>${reais(p.preco * qtd)}</strong></div><div class="${c.qtd}">${qtd === 1 ? b(0, 'lixo', 'Tirar', 'vmenos') : b(qtd - 1, 'menos', 'Diminuir', 'vmenos')}<output aria-label="Quantidade">${qtd}</output>${b(qtd + 1, 'mais', 'Aumentar', 'vmais', qtd >= L.livre(v))}</div></li>`;
+});
+// Total e troco mudam enquanto ela digita, sem redesenhar o formulário
+export function contaVenda(f) {
+  const bruto = linhasVenda().reduce((t, i) => t + i.p.preco * i.qtd, 0); let desc = 0;
+  try { desc = L.lerDesconto(f.elements.desconto.value, bruto); } catch { /* o aviso aparece ao registrar */ }
+  const total = bruto - desc; const veio = L.paraCentavos(f.elements.recebido.value); const falta = total - veio;
+  $('[data-conta]', f).innerHTML = bruto ? h`<dl class="${c.contas}">${desc ? h`<div><dt>Produtos</dt><dd>${reais(bruto)}</dd></div><div class="${c.bom}"><dt>Desconto</dt><dd>- ${reais(desc)}</dd></div>` : ''}<div class="${c.total}"><dt>Total</dt><dd>${reais(total)}</dd></div></dl>` : '';
+  $('[data-troco]', f).innerHTML = bruto && veio > 0 ? h`<span>${falta > 0 ? 'Ainda faltam' : 'Troco'}</span><b>${reais(Math.abs(falta))}</b>` : '';
+  return { total, falta: veio > 0 && falta > 0 ? falta : 0 };
+}
+function mudouSacola(f) { $('[data-sacola]', f).innerHTML = sacolaHtml().join(''); contaVenda(f); }
+acoes.qtdVenda = (el) => {
+  const f = el.form; const { vid, k } = el.dataset; const n = +el.dataset.n; const i = sacola.find((x) => x.vid === vid); if (!i) return;
+  if (n > 0) i.qtd = n; else sacola = sacola.filter((x) => x !== i);
+  mudouSacola(f); const b = $(`[data-k="${CSS.escape(k)}"]`, f); (b && !b.disabled ? b : b?.parentElement.querySelector('button:not([disabled])') || $('#f-vid', f))?.focus({ preventScroll: true });
+};
+// Tocar em um produto já coloca na venda e deixa a busca pronta para o próximo
+const achouPadrao = acoes.achou;
+acoes.achou = (el) => {
+  achouPadrao(el); const f = el.closest('form'); if (f?.dataset.f !== 'balcao' || !el.closest('#l-vid')) return;
+  const [pid, vid] = el.dataset.v.split('|'); const i = sacola.find((x) => x.vid === vid); const busca = $('#f-vid', f);
+  busca.value = ''; f.elements.vid.value = ''; if (matchMedia('(pointer: coarse)').matches) busca.blur(); // fecha o teclado do celular
+  const { p, v } = L.acharVar(pid, vid);
+  if (i && i.qtd >= L.livre(v)) return toast(`Só há ${L.livre(v)} de ${p.nome}, ${v.nome}`, { ruim: true });
+  if (i) i.qtd++; else sacola.push({ pid, vid, qtd: 1 });
+  mudouSacola(f);
+};
 export function balcao() {
   const h0 = new Date(); h0.setHours(0, 0, 0, 0);
-  const vendas = S.movimentos.filter((m) => m.tipo === 'loja'); const deHoje = vendas.filter((m) => new Date(m.em) >= h0); const antes = vendas.filter((m) => new Date(m.em) < h0).slice(0, 30);
-  const lista = (l) => h`<ul class="${s.hist}">${l.map((m) => h`<li><b>${-m.qtd}x</b><div><b>${m.nome}</b><span>${m.varNome}${m.obs ? `. ${m.obs}` : ''}</span></div><p><b>${reais(m.valor || 0)}</b><time datetime="${m.em}">${dataHora(m.em)}</time></p></li>`)}</ul>`;
-  const ops = opcoesVar(true, (p, v) => `${reais(p.preco)}, tem ${L.livre(v)}`);
-  return tela('balcao', 'Venda no balcão', h`<div class="${s.balcao}"><section class="${c.caixa}"><h2>Registrar venda</h2><p class="${s.sub}">Para o que você vendeu na loja, fora do site. O estoque baixa sozinho.</p>
-    ${ops.length ? h`<form data-f="balcao" class="${sc.form}">${campo('vid', 'Produto', { opcoes: [['', 'Escolha o produto'], ...ops], largo: true })}${campo('qtd', 'Quantidade', { tipo: 'number', valor: 1, modo: 'numeric', largo: true })}${campo('obs', 'Observação', { opcional: true, largo: true, max: 60 })}${btn('Registrar venda', { submit: true })}</form>` : h`<p>Nenhum produto com estoque livre.</p>`}</section>
-    <div><section class="${s.principal}"><h2>No balcão hoje</h2><b>${reais(deHoje.reduce((t, m) => t + (m.valor || 0), 0))}</b><p>${deHoje.length ? plural(deHoje.reduce((t, m) => t - m.qtd, 0), 'unidade vendida', 'unidades vendidas') : 'Nenhuma venda registrada ainda'}</p></section>
-    ${deHoje.length ? h`<section><h2>Hoje</h2>${lista(deHoje)}</section>` : ''}${antes.length ? h`<section><h2>Dias anteriores</h2>${lista(antes)}</section>` : ''}</div></div>`);
+  const deHoje = L.vendasBalcao().filter((x) => new Date(x.em) >= h0); const [ls, mais] = corta('balcao', deHoje, 4);
+  const lista = h`<ul class="${s.vendas}">${ls.map((x) => h`<li><div><div><b>${x.quem || 'Venda no balcão'}</b><span>${itensTxt(x)}</span>${x.obs ? h`<span>${x.obs}</span>` : ''}<small>${dataHora(x.em)}</small></div><p><b>${reais(x.total)}</b><span>${L.formaTxt(x.pag, x.parcelas)}</span>${x.desc ? h`<small>${reais(x.desc)} de desconto</small>` : ''}<button type="button" class="${c.link}" data-a="cancelarVenda" data-id="${x.id}">Cancelar</button></p></div></li>`)}</ul>`;
+  const ops = S.produtos.flatMap((p) => p.vars.filter((v) => L.livre(v)).map((v) => ({ v: `${p.id}|${v.id}`, t: `${p.nome}, ${v.nome}`, sub: `${reais(p.preco)}, tem ${L.livre(v)}`, foto: p.fotos[0], pos: p.pos }))).sort((a, b) => a.t.localeCompare(b.t));
+  const quem = L.clientes().map((k) => ({ v: k.chave, t: k.nome, sub: k.tel || CANAIS[k.canal] })).sort((a, b) => a.t.localeCompare(b.t));
+  return tela('balcao', 'Venda no balcão', h`<div class="${s.balcao}"><section class="${c.caixa}"><h2>Registrar venda</h2><p class="${s.sub}">Coloque tudo que a cliente está levando. O estoque baixa sozinho.</p>
+    ${ops.length ? h`<form data-f="balcao" class="${sc.form}">${campoItem('vid', 'Adicionar produto', ops)}<ul class="${cx(s.sacola, c.largo)}" data-sacola aria-label="Produtos desta venda">${sacolaHtml()}</ul>
+      <fieldset class="${cx(s.tipos, s.pagou, c.largo)}"><legend>Como a cliente pagou?</legend>${[['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito']].map(([k, t]) => h`<label><input type="radio" name="pag" value="${k}"><span>${t}</span></label>`)}<p class="${c.erro}" data-erro="pag" role="status"></p></fieldset>
+      <div class="${cx(s.soCredito, c.largo)}">${campo('parcelas', 'Parcelou?', { opcoes: [[1, 'Não, à vista'], ...Array.from({ length: 11 }, (_, k) => [k + 2, `Sim, em ${k + 2}x`])] })}</div>
+      <div class="${cx(s.soDinheiro, c.largo)}">${campo('recebido', 'Quanto ela deu?', { opcional: true, modo: 'decimal' })}<p class="${s.troco}" data-troco role="status"></p></div>
+      ${campo('desconto', 'Desconto em R$', { opcional: true, modo: 'decimal' })}${campo('obs', 'Observação', { opcional: true, max: 60 })}${campoItem('cliente', 'Cliente', quem, '', { opcional: true })}<div class="${c.largo}" data-conta></div>${btn('Registrar venda', { submit: true })}</form>` : h`<p>Nenhum produto com estoque livre.</p>`}</section>
+    <div><section class="${s.principal}"><h2>No balcão hoje</h2><b>${reais(soma(deHoje, 'total'))}</b><p>${deHoje.length ? `${plural(deHoje.length, 'venda', 'vendas')}, ${plural(soma(deHoje, 'qtd'), 'produto', 'produtos')}` : 'Nenhuma venda registrada ainda'}</p></section>
+    ${deHoje.length ? h`<section><h2>Hoje</h2>${lista}${mais}</section>` : ''}<p class="${s.nota}">As vendas de outros dias ficam em <a href="#/dona/numeros?v=vendas&o=balcao">Números, Vendas e pagamentos</a>.</p></div></div>`, { junta: true, sempre: () => { const f = $('[data-f=balcao]'); if (f) contaVenda(f); } });
 }
-formularios.balcao = (d) => { const [pid, vid] = (d.vid || '').split('|'); L.movimentar(pid, vid, 'loja', d.qtd, d.obs); nav.atualizar(); toast('Venda registrada'); };
+formularios.balcao = (d, f) => {
+  if ($('#f-vid', f).value.trim()) throw new L.ErroCampo('vid', 'Toque no produto da lista para colocar na venda, ou apague o que escreveu.');
+  if (!d.cliente && $('#f-cliente', f).value.trim()) throw new L.ErroCampo('cliente', 'Toque em um nome da lista ou deixe vazio. Cliente nova se cadastra em Clientes.');
+  const { falta } = contaVenda(f); if (d.pag === 'dinheiro' && falta) throw new L.ErroCampo('recebido', `Ainda faltam ${reais(falta)}.`);
+  const x = L.registrarVenda({ ...d, itens: linhasVenda() }); sacola = []; nav.atualizar();
+  toast(`Venda de ${reais(x.total)} registrada${x.pontos ? `. ${x.quem} ganhou ${plural(x.pontos, 'ponto', 'pontos')}` : ''}`, { acao: { a: 'desfazerVenda', cod: x.id, rotulo: 'Desfazer' } });
+};
+const tiraVenda = (id) => { L.cancelarVenda(id); nav.atualizar(); toast('Venda cancelada. Os produtos voltaram ao estoque.'); };
+acoes.desfazerVenda = (el) => tiraVenda(el.dataset.cod);
+acoes.cancelarVenda = async (el) => {
+  const x = L.vendasBalcao().find((y) => y.id === el.dataset.id); if (!x) return;
+  if (await confirmar('Cancelar esta venda?', `${itensTxt(x)}. Total de ${reais(x.total)}. Os produtos voltam ao estoque e a venda sai dos Números.`, 'Cancelar venda', { perigo: true })) tiraVenda(x.id);
+};
 
 /* ---------- Reels ---------- */
 export const reels = () => tela('reels', 'Reels', h`<div class="${s.barra}"><p class="${s.sub2}">Vídeos curtos que aparecem no início da loja, com o botão de comprar.</p>${btn('Novo reel', { a: 'editarReel', icone: 'mais' })}</div>
@@ -335,7 +495,7 @@ acoes.excluirReel = async (el) => { if (!(await confirmar('Excluir este reel?', 
 let videoNovo = null;
 acoes.editarReel = (el) => {
   const r = L.reel(el.dataset.id); videoNovo = null;
-  painel(r ? 'Editar reel' : 'Novo reel', h`<form data-f="reel" class="${sc.form}"><input type="hidden" name="id" value="${r?.id || ''}">${campo('pid', 'Produto que aparece', { valor: r?.pid || el.dataset.pid, largo: true, opcoes: S.produtos.map((p) => [p.id, p.nome]).sort((a, b) => a[1].localeCompare(b[1])) })}
+  painel(r ? 'Editar reel' : 'Novo reel', h`<form data-f="reel" class="${sc.form}"><input type="hidden" name="id" value="${r?.id || ''}">${campoItem('pid', 'Produto que aparece', S.produtos.map((p) => ({ v: p.id, t: p.nome, sub: reais(p.preco), foto: p.fotos[0], pos: p.pos })).sort((a, b) => a.t.localeCompare(b.t)), r?.pid || '')}
     <div class="${cx(s.foto, s.video, c.largo)}"><p>Vídeo</p><div class="${s.fotoAtual}" data-capa>${r ? capaReel(r) : h`<i>${ico('video')}</i>`}</div><div><label class="${cx(c.btn, c.claro)}">${ico('video')}<span>${r ? 'Trocar vídeo' : 'Enviar vídeo'}</span><input type="file" accept="video/*" data-video-arq class="so-leitor"></label><small>Em pé, de até 60 segundos e 40 MB. Sem vídeo, a foto do produto aparece em movimento.</small></div><p class="${c.erro}" data-erro="video" role="status"></p></div>
     ${campo('texto', 'Frase curta', { valor: r?.texto, largo: true, max: 80, opcional: true })}<div class="${c.largo}">${marcar('ativo', 'Mostrar na loja', r ? r.ativo : true)}</div>${btn('Salvar reel', { submit: true })}</form>`);
 };
@@ -346,20 +506,64 @@ export async function receberVideo(input) {
   try { const capa = await capaDoVideo(arq); videoNovo = { arq, capa }; $('[data-capa]', form).innerHTML = h`<img src="${capa}" alt="Capa do vídeo escolhido">`; } catch { erro.textContent = 'Não consegui abrir este vídeo. Tente um arquivo MP4.'; } finally { salvar.disabled = false; }
 }
 formularios.reel = async (d) => {
+  if (!d.pid) throw new L.ErroCampo('pid', 'Escreva o nome e toque no produto.');
   const novo = videoNovo; const id = d.id || L.novoId();
   if (novo) try { await guardarVideo(id, novo.arq); } catch { throw new L.ErroCampo('video', 'O navegador não deixou guardar o vídeo. Tente um menor.'); }
   L.salvarReel({ ...d, id, capa: novo?.capa }, d.id); videoNovo = null; fecharPainel(); nav.atualizar(); toast('Reel salvo. Já está na loja.');
 };
 
 /* ---------- Clientes ---------- */
+const CANAIS = { site: 'Site', whats: 'WhatsApp', pessoal: 'Na loja' };
+const seloCanal = (k) => h`<em class="${cx(s.onde, k === 'whats' && s.noWhats, k === 'pessoal' && s.noBalcao)}">${CANAIS[k]}</em>`;
+const abasC = (v) => h`<nav class="${s.chips}" aria-label="O que ver">${[['', 'Clientes'], ['visitas', 'Visitas ao site']].map(([k, t]) => h`<a href="#/dona/clientes${k ? `?v=${k}` : ''}" data-troca ${v === k ? h`aria-current="true"` : ''}>${t}</a>`)}</nav>`;
+const nCompras = (k) => k.pedidos.length + k.balcao.length;
 export function clientes({ q }) {
-  const cs = L.clientes().filter((k) => bate(`${k.nome} ${k.email} ${k.tel}`, q.q));
-  return tela('clientes', 'Clientes', h`${campoBusca('Buscar cliente', q.q)}${cs.length ? h`<div class="${s.cards}">${cs.map((k) => h`<article class="${cx(s.card, s.cardCli, c['cor-' + ['roxo', 'rosa', 'azul', 'lilas', 'marinho'][k.nome.charCodeAt(0) % 5]])}"><i aria-hidden="true">${k.nome[0].toUpperCase()}</i><div><h2>${k.nome}</h2><p>${k.tel}</p><p>${k.conta ? 'Tem conta' : 'Comprou sem conta'}. ${plural(k.pedidos.length, 'pedido', 'pedidos')}, ${reais(k.gasto)} em compras</p></div><div class="${s.cardBtns}">${btn('Ver cliente', { a: 'verCliente', d: { email: k.email }, tipo: 'claro' })}</div></article>`)}</div>` : vazio('gente', 'Ninguém encontrado', 'Tente outro nome.')}`);
+  if (q.v === 'visitas') return visitas(q);
+  const todos = L.clientes(); const canal = CANAIS[q.f] ? q.f : '';
+  const achou = todos.filter((k) => (!canal || k.canal === canal) && bate(`${k.nome} ${k.email} ${k.tel} ${k.obs}`, q.q)); const [cs, mais] = corta(`cli-${canal}-${q.q || ''}`, achou, 12);
+  return tela('clientes', 'Clientes', h`<div class="${s.filtros}">${chips('#/dona/clientes', [['', 'Todos', todos.length], ...Object.entries(CANAIS).map(([k, t]) => [k, t, todos.filter((x) => x.canal === k).length])], canal)}</div>
+    <div class="${s.buscaMais}">${campoBusca('Buscar cliente', q.q)}${btn('Adicionar cliente', { a: 'editarCliente', icone: 'mais' })}</div>
+    <p class="${s.nota}">Aqui fica quem criou conta no site, quem comprou sem conta e quem você cadastrou.</p>
+    ${cs.length ? h`<div class="${s.cards}">${cs.map((k) => h`<article class="${cx(s.card, s.cardCli, c['cor-' + ['roxo', 'rosa', 'azul', 'lilas', 'marinho'][k.nome.charCodeAt(0) % 5]])}"><i aria-hidden="true">${k.nome[0].toUpperCase()}</i><div><h2>${k.nome}</h2><p>${k.tel || 'Sem telefone'}</p><p>${seloCanal(k.canal)}${nCompras(k) ? `${plural(nCompras(k), 'compra', 'compras')}, ${reais(k.gasto)}` : 'Ainda não comprou'}</p></div><div class="${s.cardBtns}">${btn('Ver cliente', { a: 'verCliente', d: { chave: k.chave }, tipo: 'claro' })}${btn('Editar', { a: 'editarCliente', d: { chave: k.chave }, tipo: 'claro', icone: 'lapis' })}</div></article>`)}</div>${mais}` : vazio('gente', 'Ninguém encontrado', 'Tente outro nome ou adicione a cliente.')}`, { lado: abasC('') });
 }
-acoes.verCliente = (el) => { const k = L.clientes().find((x) => x.email === el.dataset.email); painel(k.nome, h`<p>${k.tel}<br>${k.email}</p><h3>Pedidos</h3>${k.pedidos.length ? h`<ul class="${s.fila}">${k.pedidos.map((p) => h`<li><a href="#/dona/pedido/${p.cod}"><b>${p.cod}</b><span>${data(p.em)}, ${reais(L.totais(p).total)}</span></a>${etiqueta(p)}</li>`)}</ul>` : h`<p>Ainda não comprou.</p>`}`); };
+const cliente = (chave) => L.clientes().find((x) => x.chave === chave);
+const vistosTxt = (l) => l.map((x) => `${x.p.nome} (${x.n}x)`).join(', ');
+acoes.verCliente = (el) => {
+  const k = cliente(el.dataset.chave); const v = L.visitasDe(k.chave);
+  painel(k.nome, h`<p>${seloCanal(k.canal)}${k.conta ? 'Tem conta no site' : k.manual ? 'Cadastrada por você' : 'Comprou no site sem conta'}</p><p>${k.tel || 'Sem telefone'}${k.email ? h`<br>${k.email}` : ''}</p>${k.obs ? h`<p class="${s.obsCli}">${k.obs}</p>` : ''}
+    ${k.conta && S.loja.fielAtivo ? h`<p><b>${plural(k.pontos, 'ponto', 'pontos')}</b> no plano fidelidade</p>` : ''}
+    ${v.visitas ? h`<h3>No site, em 30 dias</h3><p>${plural(v.visitas, 'visita', 'visitas')}, a última em ${data(v.ultima)}.${v.cats.length ? ` Olha mais ${v.cats[0].c.nome}.` : ''}${v.produtos.length ? h`<br>Mais vistos: ${vistosTxt(v.produtos.slice(0, 3))}.` : ''}</p>` : ''}
+    <h3>Compras</h3>${nCompras(k) ? h`<p>${reais(k.gasto)} no total</p><ul class="${s.fila}">${k.pedidos.map((p) => h`<li><a href="#/dona/pedido/${p.cod}"><b>${p.cod}</b><span>${data(p.em)}, ${reais(L.totais(p).total)}</span></a>${etiqueta(p)}</li>`)}${k.balcao.map((x) => h`<li><div><b>${itensTxt(x)}</b><span>${data(x.em)}, ${reais(x.total)}</span></div>${selo('balcao')}</li>`)}</ul>` : h`<p>Ainda não comprou.</p>`}
+    ${btn('Editar cliente', { a: 'editarCliente', d: { chave: k.chave }, tipo: 'claro', icone: 'lapis' })}`);
+};
+acoes.editarCliente = (el) => {
+  const k = cliente(el.dataset.chave); const doSite = k && !k.manual;
+  painel(k ? 'Editar cliente' : 'Nova cliente', h`<form data-f="cliente" class="${sc.form}"><input type="hidden" name="chave" value="${k?.chave || ''}">${campo('nome', 'Nome', { valor: k?.nome, largo: true, max: 60 })}
+    <fieldset class="${cx(s.tipos, c.largo)}"><legend>Ela compra mais por onde?</legend>${[['whats', 'WhatsApp'], ['pessoal', 'Na loja'], ['site', 'Site']].map(([v, t]) => h`<label><input type="radio" name="canal" value="${v}" ${v === (k?.canal || 'whats') ? h`checked` : ''}><span>${t}</span></label>`)}</fieldset>
+    ${campo('tel', 'Telefone', { valor: k?.tel, tipo: 'tel', modo: 'tel', d: 'tel', opcional: true })}${doSite ? h`<p class="${s.emailCli}"><b>${k.email}</b><small>É o e-mail dela no site, não muda aqui.</small></p>` : campo('email', 'E-mail', { valor: k?.email, tipo: 'email', opcional: true })}
+    ${campo('obs', 'Anotações', { valor: k?.obs, linhas: 2, opcional: true, largo: true, max: 200, dica: 'Por exemplo: prefere tons rosados, aniversário em maio.' })}${btn('Salvar cliente', { submit: true })}</form>${k?.manual ? btn('Excluir cliente', { a: 'excluirCliente', d: { chave: k.chave }, tipo: 'perigoClaro' }) : ''}`);
+};
+formularios.cliente = (d) => { const chave = L.salvarCliente(d, d.chave); fecharPainel(); nav.atualizar(); if (!d.chave) acoes.verCliente({ dataset: { chave } }); toast(d.chave ? 'Cliente atualizada' : 'Cliente adicionada'); };
+acoes.excluirCliente = async (el) => {
+  const k = cliente(el.dataset.chave);
+  if (!(await confirmar(`Excluir ${k.nome}?`, 'As vendas dela continuam nos Números, mas sem o nome.', 'Excluir', { perigo: true }))) return;
+  L.excluirCliente(k.chave); nav.atualizar(); toast('Cliente excluída');
+};
+/* Visitas ao site */
+function visitas(q) {
+  const r = L.relatorioVisitas(periodo(q)); const bloco = (t, v, sub) => h`<div><span>${t}</span><b>${v}</b><small>${sub}</small></div>`;
+  const caixa = (t, sub, dentro) => h`<section class="${c.caixa}"><h2>${t}</h2><p class="${s.sub}">${sub}</p>${dentro}</section>`; const nada = h`<p>Nada no período.</p>`;
+  return tela('clientes', 'Clientes', h`${chips('#/dona/clientes?v=visitas', [['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias']], String(periodo(q)), 'd')}
+    <div class="${cx(s.formas, s.formas4)}">${bloco('Pessoas no site', r.pessoas, plural(r.visitas, 'visita', 'visitas'))}${bloco('Olharam algum produto', `${r.visitas ? Math.round((r.olharam / r.visitas) * 100) : 0}%`, `${r.olharam} de ${plural(r.visitas, 'visita', 'visitas')}`)}${bloco('Produtos por visita', (r.olharam ? r.vistos / r.olharam : 0).toFixed(1).replace('.', ','), 'entre quem olhou algum')}${bloco('Pedidos pagos no site', r.vendas, r.visitas ? `cerca de ${Math.round((r.vendas / r.visitas) * 100)} a cada 100 visitas` : 'nenhuma visita')}</div>
+    <p class="${s.nota}">Visitas de exemplo, somadas ao que for visto neste navegador. ${r.alerta ? h`<b>${r.alerta.p.nome}</b> chama atenção: foi visto ${r.alerta.n} vezes e vendeu ${r.alerta.vendeu} no site. Vale conferir preço e fotos.` : ''}</p>
+    <div class="${s.colunas} ${s.semLargo} ${s.solto}">
+      ${caixa('Produtos mais vistos', 'Em quantas visitas cada um foi aberto.', r.produtos.length ? G.ranking(r.produtos.slice(0, 6).map((x) => ({ p: x.p, v: x.n, txt: `${x.n} vezes`, sub: x.vendeu ? `Vendeu ${x.vendeu} no site` : 'Não vendeu no site' }))) : nada)}
+      <div class="${sc.detLado}">${caixa('Tipo de produto que mais olham', 'Produtos abertos, por categoria.', r.cats.length ? G.deitadas(r.cats.map((x) => ({ nome: x.c.nome, v: x.n, txt: plural(x.n, 'vez', 'vezes') }))) : nada)}
+      ${caixa('Clientes que mais visitam', 'Só quem entrou na conta. Quem não entrou conta como visita sem nome.', r.clientes.length ? h`<ul class="${s.fila}">${r.clientes.slice(0, 5).map((x) => h`<li><div><b>${x.k.nome}</b><span>${plural(x.visitas, 'visita', 'visitas')}${x.cat ? `, olha mais ${x.cat.nome}` : ''}</span></div>${btn('Ver', { a: 'verCliente', d: { chave: x.k.chave }, tipo: 'claro' })}</li>`)}</ul>` : nada)}</div></div>`, { lado: abasC('visitas') });
+}
 
 /* ---------- Dados da loja ---------- */
 export const dadosLoja = () => { const l = S.loja; return tela('loja', 'Dados da loja', h`<form data-f="loja" class="${cx(sc.form, c.caixa, s.formLoja)}">${campo('nome', 'Nome da loja', { valor: l.nome, largo: true, max: 40 })}${campo('tel', 'Telefone', { valor: l.tel, tipo: 'tel', d: 'tel' })}${campo('instagram', 'Instagram', { valor: l.instagram })}${campo('endereco', 'Endereço', { valor: l.endereco, largo: true })}${campo('cidade', 'Cidade', { valor: l.cidade, largo: true })}${campo('horario', 'Horário', { valor: l.horario, linhas: 2, largo: true })}${campo('aviso', 'Aviso no topo do site', { valor: l.aviso, largo: true, opcional: true, max: 80 })}
-  ${campo('estoqueBaixo', 'Avisar quando restar', { valor: l.estoqueBaixo, tipo: 'number', dica: 'Quantidade que conta como estoque baixo.', largo: true })}${btn('Salvar', { submit: true })}</form><p class="${s.nota}">Fretes, cupom e desconto do Pix ficam em <a href="#/dona/promocoes">Promoções e frete</a>.</p>`); };
+  ${campo('estoqueBaixo', 'Avisar quando restar', { valor: l.estoqueBaixo, tipo: 'number', dica: 'Quantidade que conta como estoque baixo.', largo: true })}${btn('Salvar', { submit: true })}</form><p class="${s.nota}">Fretes, cupom e desconto do Pix ficam em <a href="#/dona/promocoes">Promoções e frete</a>.</p><section class="${cx(c.caixa, s.formLoja)}"><h2>Demonstração</h2><p class="${s.sub}">Apaga o que foi feito neste navegador e volta tudo ao começo.</p>${btn('Reiniciar demonstração', { a: 'reiniciar', tipo: 'perigoClaro' })}</section>`); };
 formularios.loja = (d) => { L.salvarLoja(d); nav.atualizar(); toast('Dados salvos. A loja já mudou.'); };
-acoes.maisDona = () => painel('Mais', h`<div class="${sc.linhas}">${[['#/dona/balcao', 'loja', 'Venda no balcão', 'rosa'], ['#/dona/promocoes', 'etiqueta', 'Promoções e frete', 'rosa'], ['#/dona/estoque', 'estoque', 'Estoque', 'azul'], ['#/dona/estoque?f=validade', 'validade', 'Validade', 'rosa'], ['#/dona/reels', 'video', 'Reels', 'roxo'], ['#/dona/clientes', 'gente', 'Clientes', 'roxo'], ['#/dona/categorias', 'grade', 'Categorias', 'lilas'], ['#/dona/loja', 'loja', 'Dados da loja', 'marinho'], ['#/', 'olho', 'Ver a loja', 'rosa']].map(([u, i, t, k]) => h`<a class="${cx(sc.linha, c['cor-' + k])}" href="${u}"><i>${ico(i)}</i><span><b>${t}</b></span>${ico('ir')}</a>`)}</div>${btn('Sair do painel', { a: 'sairDona', tipo: 'claro', icone: 'sair' })}`);
+acoes.maisDona = () => painel('Mais', h`<div class="${sc.linhas}">${[['#/dona/balcao', 'loja', 'Venda no balcão', 'rosa'], ['#/dona/promocoes', 'etiqueta', 'Promoções e frete', 'lilas'], ['#/dona/numeros', 'numeros', 'Números', 'azul'], ['#/dona/reels', 'video', 'Reels', 'roxo'], ['#/dona/clientes', 'gente', 'Clientes', 'roxo'], ['#/dona/loja', 'loja', 'Dados da loja', 'marinho']].map(([u, i, t, k]) => h`<a class="${cx(sc.linha, c['cor-' + k])}" href="${u}"><i>${ico(i)}</i><span><b>${t}</b></span>${ico('ir')}</a>`)}</div>${btn('Sair do painel', { a: 'sairDona', tipo: 'claro', icone: 'sair' })}`);

@@ -10,7 +10,7 @@ function escala(max) {
 }
 const eixo = (passo) => h`<div class="${g.eixo}" aria-hidden="true">${[3, 2, 1, 0].map((k) => h`<span>${curto(k * passo)}</span>`)}</div>`;
 const lado = (i, n) => (i < n * 0.25 ? g.dicaEsq : i > n * 0.75 ? g.dicaDir : '');
-const tabela = (cab, linhas) => h`<details class="${g.tabela}"><summary>Ver em tabela</summary><table><thead><tr>${cab.map((t) => h`<th scope="col">${t}</th>`)}</tr></thead><tbody>${linhas.map((l) => h`<tr>${l.map((t) => h`<td>${t}</td>`)}</tr>`)}</tbody></table></details>`;
+const tabela = (cab, linhas) => h`<details class="${g.tabela}"><summary>Ver em tabela</summary><div tabindex="0" role="region" aria-label="Tabela"><table><thead><tr>${cab.map((t) => h`<th scope="col">${t}</th>`)}</tr></thead><tbody>${linhas.map((l) => h`<tr>${l.map((t) => h`<td>${t}</td>`)}</tr>`)}</tbody></table></div></details>`;
 
 /* Colunas por dia */
 export function colunas(v) {

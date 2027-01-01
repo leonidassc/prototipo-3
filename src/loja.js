@@ -5,7 +5,7 @@ import { limparVideos } from './lib/videos.js';
 
 const VERSAO = 3;
 const DIA = 86400000;
-const CHAVES = ['produtos', 'categorias', 'contas', 'pedidos', 'movimentos', 'loja', 'carrinho', 'favoritos', 'vistos', 'cupom', 'sessao', 'sessaoDona', 'rascunho', 'dia', 'reels'];
+const CHAVES = ['produtos', 'categorias', 'contas', 'pedidos', 'movimentos', 'loja', 'carrinho', 'favoritos', 'vistos', 'cupom', 'sessao', 'sessaoDona', 'rascunho', 'dia', 'reels', 'agenda', 'visitas'];
 export const S = {};
 
 const memoria = {}; // reserva, caso o navegador bloqueie o localStorage
@@ -28,7 +28,8 @@ export const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u03
 export function carregar() {
   if (ler('versao') !== VERSAO || !ler('produtos')) return semear();
   for (const k of CHAVES) S[k] = ler(k);
-  renovarExemplos();
+  S.agenda ||= []; S.visitas ||= [];
+  renovarExemplos(); exemplosPagamento(); exemplosDesconto(); exemplosClientes(); exemplosFidelidade();
 }
 export function reiniciar() {
   try { Object.keys(localStorage).filter((k) => k.startsWith('app:')).forEach((k) => localStorage.removeItem(k)); } catch { /* sem acesso */ }
@@ -41,7 +42,7 @@ function semear() {
     produtos: produtosIniciais(), categorias: structuredClone(categoriasIniciais),
     contas: contasIniciais(embaralhar).map((c) => ({ ...c, criada: new Date(hoje + c.criada * DIA).toISOString() })),
     pedidos: [], movimentos: [], loja: { ...lojaInicial }, carrinho: [], favoritos: [], vistos: [],
-    cupom: null, sessao: null, sessaoDona: null, rascunho: {}, dia: inicioDoDia().toISOString(), reels: structuredClone(reelsIniciais),
+    cupom: null, sessao: null, sessaoDona: null, rascunho: {}, dia: inicioDoDia().toISOString(), reels: structuredClone(reelsIniciais), agenda: [], visitas: [],
   });
   S.produtos.forEach((p, i) => p.vars.forEach((v) => { v.lotes = validadeInicial(p, v, i).map(([d, qtd]) => ({ ate: somaDias(d), qtd, exemplo: true })); }));
   pedidosExemplo.forEach((p, i) => S.pedidos.push(montarExemplo(p, i)));
@@ -51,7 +52,7 @@ function semear() {
   S.pedidos.filter((p) => p.status === 'aguardando').forEach((p) => p.itens.forEach((i) => { acharVar(i.pid, i.vid).v.reservado += i.qtd; }));
   const mov = (dias, tipo, pid, n, qtd, obs) => S.movimentos.push({ id: uid(), em: new Date(hoje - dias * DIA - 3600000).toISOString(), tipo, pid, vid: `${pid}-${n}`, qtd, obs, nome: produto(pid).nome, varNome: produto(pid).vars[n - 1].nome, valor: tipo === 'loja' ? -qtd * produto(pid).preco : 0, exemplo: true });
   mov(1, 'loja', 'gloss-beijo', 1, -2, ''); mov(2, 'entrada', 'scrunchie', 1, 20, 'Reposição'); mov(3, 'perda', 'esmalte-dupla', 1, -1, 'Frasco quebrado'); mov(5, 'entrada', 'batom-matte', 1, 12, 'Reposição');
-  salvar(...CHAVES);
+  exemplosPagamento(); exemplosDesconto(); exemplosClientes(); exemplosFidelidade(); salvar(...CHAVES);
   try { localStorage.setItem('app:versao', JSON.stringify(VERSAO)); } catch { /* memória */ }
 }
 function montarExemplo([dias, quem, itens, ent, metodo, status, rastreio], i, extra = {}) {
@@ -73,6 +74,54 @@ function montarExemplo([dias, quem, itens, ent, metodo, status, rastreio], i, ex
     status, envio: { status: envioDe(status), rastreio: rastreio || '' }, historico: hist, exemplo: true, separados: [],
   };
   return p;
+}
+// Formas de pagamento e vendas no balcão de exemplo. Quem já tinha dados guardados recebe só isto, sem perder nada.
+function exemplosPagamento() {
+  if (S.loja.exPagamento) return;
+  S.pedidos.filter((p) => p.exemplo && p.pagamento.metodo === 'cartao').forEach((p, i) => { p.pagamento.parcelas = Math.min(1 + (i % 3), maxParcelas(totais(p).total)); });
+  S.movimentos.forEach((m) => { if (m.exemplo && m.tipo === 'loja' && !m.pag) m.pag = 'dinheiro'; });
+  const vende = (dias, pid, n, qtd, pag, parcelas = 1) => { const p = produto(pid); const v = p?.vars[n - 1]; if (v) S.movimentos.push({ id: uid(), em: new Date(Date.now() - dias * DIA - 5400000).toISOString(), tipo: 'loja', pid, vid: v.id, nome: p.nome, varNome: v.nome, qtd: -qtd, obs: '', valor: qtd * p.preco, pag, parcelas, exemplo: true }); };
+  vende(1, 'esmalte-dupla', 2, 1, 'pix'); vende(2, 'bolsa-rosa', 1, 1, 'credito', 3); vende(3, 'batom-matte', 2, 2, 'debito'); vende(4, 'scrunchie', 1, 3, 'dinheiro'); vende(6, 'perfume-rosa', 1, 1, 'credito', 2); vende(8, 'creme-maos', 1, 1, 'dinheiro'); vende(11, 'paleta-sombras', 1, 1, 'credito'); vende(15, 'gloss-beijo', 2, 2, 'pix');
+  S.movimentos.sort((a, b) => b.em.localeCompare(a.em)); S.loja.exPagamento = true; salvar('pedidos', 'movimentos', 'loja');
+}
+// Descontos de exemplo: o preço cheio de cada item, alguns cupons e um desconto no balcão. Roda uma vez só.
+function exemplosDesconto() {
+  if (S.loja.exDesconto) return;
+  const inicial = new Map(produtosIniciais().map((p) => [p.id, p])); const cheio = (pid, preco) => { const p = inicial.get(pid); return p?.de && p.preco === preco ? p.de : null; };
+  const ex = S.pedidos.filter((p) => p.exemplo);
+  ex.forEach((p) => p.itens.forEach((i) => { if (i.de === undefined) i.de = cheio(i.pid, i.preco); }));
+  ex.filter((p) => p.status === 'entregue' && p.pagamento.metodo === 'pix' && !p.cupom && p.entrega.preco).forEach((p, i) => { if (i % 4 === 0) { p.cupom = 'CHEGUEI10'; p.desconto = Math.round(totais(p).subtotal * 0.1); } });
+  S.movimentos.filter((m) => m.exemplo && m.tipo === 'loja').forEach((m) => {
+    m.de = cheio(m.pid, m.valor / -m.qtd);
+    if (m.pid === 'paleta-sombras' && !m.desc) { m.desc = 590; m.valor -= 590; }
+  });
+  S.loja.exDesconto = true; salvar('pedidos', 'movimentos', 'loja');
+}
+// Clientes cadastradas à mão e 30 dias de visitas ao site, de exemplo. Roda uma vez só.
+function exemplosClientes() {
+  if (S.loja.exClientes) return;
+  const nova = (nome, n, canal, obs) => { const a = { id: 'a-' + uid(), nome, tel: `(17) 90000-02${n}`, email: '', canal, obs, criada: agora() }; S.agenda.push(a); return a; };
+  const lucia = nova('Lúcia Exemplo', '01', 'whats', 'Pede pelo WhatsApp e busca no fim do dia.'); const marina = nova('Marina Modelo', '02', 'pessoal', 'Gosta de provar os tons na loja.'); nova('Nair Teste', '03', 'whats', '');
+  const liga = (pid, a) => { const m = S.movimentos.find((x) => x.exemplo && x.tipo === 'loja' && x.pid === pid && !x.cliente); if (m) Object.assign(m, { cliente: a.id, quem: a.nome }); };
+  liga('bolsa-rosa', lucia); liga('paleta-sombras', lucia); liga('batom-matte', marina); liga('creme-maos', marina);
+  let semente = 77; const sorte = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
+  const peso = { ...PROCURA, 'perfume-noite': 9, 'bolsa-limao': 4, 'paleta-sombras': 4 }; const lista = Object.entries(peso).filter(([id]) => produto(id)); const total = lista.reduce((t, [, p]) => t + p, 0);
+  const sorteia = () => { let x = sorte() * total; return lista.find(([, p]) => (x -= p) <= 0)?.[0] || lista[0][0]; };
+  const contas = ['ana@demo.com', 'cliente@demo.com', 'bia@demo.com', 'carla@demo.com'].filter((e) => S.contas.some((c) => c.email === e));
+  for (let dias = 29; dias >= 0; dias--) for (let k = Math.round(14 + sorte() * 10); k > 0; k--) {
+    const em = dias ? inicioDoDia(new Date(Date.now() - dias * DIA)).getTime() + (8 + sorte() * 14) * 3600000 : inicioDoDia().getTime() + sorte() * (Date.now() - inicioDoDia());
+    const quem = contas.length && sorte() < 0.09 ? contas[Math.floor(sorte() * contas.length)] : null; const n = sorte() < 0.28 ? 0 : 1 + Math.floor(sorte() * 4);
+    S.visitas.push({ em: new Date(em).toISOString(), vis: 'v' + Math.floor(sorte() * 260), quem, pids: [...new Set(Array.from({ length: n }, sorteia))], exemplo: true });
+  }
+  S.loja.exClientes = true; salvar('agenda', 'movimentos', 'visitas', 'loja');
+}
+// Liga o plano fidelidade e dá pontos às compras de exemplo de quem tem conta. Roda uma vez só.
+function exemplosFidelidade() {
+  if (S.loja.exFiel) return;
+  for (const k of ['fielAtivo', 'fielPontos', 'fielValor']) S.loja[k] ??= lojaInicial[k];
+  const ana = S.pedidos.find((p) => p.exemplo && p.contaId === 'c-ana' && p.status === 'enviado'); if (ana) ana.resgate = { pontos: 100, valor: 500 };
+  S.pedidos.filter((p) => p.exemplo && p.contaId && p.pagamento.status === 'aprovado').forEach((p) => { p.pontos = pontosPedido(p); });
+  S.loja.exFiel = true; salvar('pedidos', 'loja');
 }
 // 60 dias de vendas inventadas, sempre iguais, para os relatórios terem o que mostrar.
 function historicoExemplo() {
@@ -100,10 +149,11 @@ function renovarExemplos() {
   const anda = (iso) => new Date(new Date(iso).getTime() + dif * DIA).toISOString();
   S.pedidos.filter((p) => p.exemplo).forEach((p) => { p.em = anda(p.em); p.historico.forEach((h) => { h.em = anda(h.em); }); });
   S.movimentos.filter((m) => m.exemplo).forEach((m) => { m.em = anda(m.em); });
+  S.visitas.filter((v) => v.exemplo).forEach((v) => { v.em = anda(v.em); });
   S.pedidos.sort((a, b) => b.em.localeCompare(a.em));
   S.produtos.forEach((p) => p.vars.forEach((v) => (v.lotes || []).forEach((l) => { if (l.exemplo) l.ate = somaDias(dif, l.ate); })));
   S.dia = inicioDoDia().toISOString();
-  salvar('pedidos', 'movimentos', 'dia', 'produtos');
+  salvar('pedidos', 'movimentos', 'dia', 'produtos', 'visitas');
 }
 
 /* ---------- Validade ----------
@@ -164,7 +214,7 @@ export const vitrine = () => S.produtos.filter(noAr);
 // O que já venceu continua na prateleira até dar baixa, mas não pode ser vendido.
 export const livre = (v) => Math.max(0, v.estoque - v.reservado - vencidos(v));
 export const disponivel = (p) => p.vars.reduce((t, v) => t + livre(v), 0);
-export const precoPix = (c) => Math.round(c * (1 - S.loja.descPix / 100));
+export const precoPix = (c) => c - Math.round(c * S.loja.descPix / 100); // a mesma conta do pagamento
 export function acharVar(pid, vid) { const p = produto(pid); return { p, v: p?.vars.find((x) => x.id === vid || x.id === `${pid}-${vid}`) }; }
 
 export function buscar({ q = '', cat = '', faixa = '', oferta = '', estoque = '', ord = '' }) {
@@ -187,7 +237,15 @@ export function buscar({ q = '', cat = '', faixa = '', oferta = '', estoque = ''
 }
 export function marcarVisto(id) {
   S.vistos = [id, ...S.vistos.filter((x) => x !== id)].slice(0, 10);
-  salvar('vistos');
+  salvar('vistos'); registrarVisita(id);
+}
+// Uma visita junta tudo o que foi aberto sem ficar 30 minutos parado. Neste protótipo só enxerga este navegador.
+export function registrarVisita(pid) {
+  const agoraMs = Date.now(); let v = S.visitas.findLast((x) => !x.exemplo);
+  const nova = !v || agoraMs - new Date(v.ult) > 1800000; const quem = cliente()?.email || null;
+  if (nova) { v = { em: agora(), vis: 'eu', quem, pids: [] }; S.visitas.push(v); S.visitas = S.visitas.filter((x) => agoraMs - new Date(x.em) < 90 * DIA); }
+  if (quem) v.quem = quem; if (pid && !v.pids.includes(pid)) v.pids.push(pid);
+  v.ult = agora(); try { salvar('visitas'); } catch { /* sem espaço: a visita não é essencial */ }
 }
 
 /* ---------- Contas ---------- */
@@ -238,6 +296,7 @@ export function atualizarDados(d) {
     if (d.nova.length < 6) throw new ErroCampo('nova', 'A nova senha precisa ter pelo menos 6 caracteres.');
     c.senha = embaralhar(d.nova);
   }
+  if (email !== c.email) trocarChave(c.email, email);
   Object.assign(c, { nome: d.nome.trim(), email, tel: d.tel.trim() });
   salvar('contas');
 }
@@ -317,7 +376,41 @@ export function resumo(entregaId) {
   const base = subtotal - desconto;
   const e = entregaId ? opcoesEntrega(base).find((x) => x.id === entregaId) : null;
   const frete = e ? e.preco : 0;
-  return { subtotal, desconto, base, frete, entrega: e, total: base + frete, falta: Math.max(0, S.loja.freteGratis - base) };
+  const troca = S.rascunho?.pontos ? trocaPossivel(base) : { pontos: 0, valor: 0 }; const liquido = base - troca.valor; // o frete grátis não muda por causa dos pontos
+  return { subtotal, desconto, base, resgate: troca.valor, troca, liquido, frete, entrega: e, total: liquido + frete, falta: Math.max(0, S.loja.freteGratis - base) };
+}
+
+/* ---------- Plano fidelidade ----------
+   O saldo é sempre calculado das compras, então cancelar ou reembolsar acerta os pontos sozinho. */
+export const pontosDe = (centavos) => Math.floor(Math.max(0, centavos) / 100);
+export const pontosPedido = (p) => { const t = totais(p); return pontosDe(t.subtotal - t.desconto - t.resgate); };
+const valeResgate = (p) => p.resgate && p.status !== 'cancelado' && p.pagamento.status !== 'reembolsado';
+export function historicoPontos(c) {
+  const l = [];
+  S.pedidos.filter((p) => p.contaId === c.id).forEach((p) => {
+    if (p.pontos && p.pagamento.status === 'aprovado') l.push({ em: p.historico.find((x) => x.status === 'pago')?.em || p.em, n: p.pontos, titulo: `Pedido ${p.cod}` });
+    if (valeResgate(p)) l.push({ em: p.em, n: -p.resgate.pontos, titulo: `Desconto no pedido ${p.cod}` });
+  });
+  S.movimentos.forEach((m) => { if (m.tipo === 'loja' && m.pontos && m.cliente === c.email) l.push({ em: m.em, n: m.pontos, titulo: 'Compra na loja' }); });
+  return l.sort((a, b) => b.em.localeCompare(a.em));
+}
+export const saldoPontos = (c) => Math.max(0, historicoPontos(c).reduce((t, x) => t + x.n, 0));
+export function trocaPossivel(base) { // quantas trocas cabem no saldo e no valor da compra
+  const c = cliente(); if (!c || !S.loja.fielAtivo) return { pontos: 0, valor: 0 };
+  const n = Math.max(0, Math.min(Math.floor(saldoPontos(c) / S.loja.fielPontos), Math.floor((base - 1) / S.loja.fielValor)));
+  return { pontos: n * S.loja.fielPontos, valor: n * S.loja.fielValor };
+}
+export function usarPontos(sim) { S.rascunho = { ...S.rascunho, pontos: !!sim }; salvar('rascunho'); }
+export function resumoFidelidade() {
+  const l = S.contas.filter((c) => c.perfil === 'CLIENTE').map(saldoPontos); const trocou = S.pedidos.filter(valeResgate);
+  return { pessoas: l.filter(Boolean).length, aberto: l.reduce((t, n) => t + Math.floor(n / S.loja.fielPontos) * S.loja.fielValor, 0), trocas: trocou.length, trocado: trocou.reduce((t, p) => t + p.resgate.valor, 0) };
+}
+export function salvarFidelidade(d) {
+  const pontos = Math.floor(Number(d.fielPontos)); const valor = reaisOuErro(d, 'fielValor');
+  if (!(pontos >= 10 && pontos <= 10000)) throw new ErroCampo('fielPontos', 'Digite um número entre 10 e 10.000.');
+  if (!(valor > 0)) throw new ErroCampo('fielValor', 'Digite um valor maior que zero.');
+  if (valor > pontos * 50) throw new ErroCampo('fielValor', `Alto demais: devolveria mais da metade do que a cliente gastou. Use até ${(pontos / 2).toLocaleString('pt-BR')} reais.`);
+  Object.assign(S.loja, { fielPontos: pontos, fielValor: valor, fielAtivo: !!d.fielAtivo }); salvar('loja');
 }
 
 /* ---------- Entrega ---------- */
@@ -351,8 +444,9 @@ export function totais(p, metodo = p.pagamento.metodo) {
   const subtotal = p.itens.reduce((t, i) => t + i.preco * i.qtd, 0);
   const base = subtotal - p.desconto;
   const pct = p.pagamento.status === 'aprovado' || p.pagamento.status === 'reembolsado' ? (p.pagamento.descPix ?? S.loja.descPix) : S.loja.descPix;
-  const pix = metodo === 'pix' ? Math.round(base * pct / 100) : 0;
-  return { subtotal, desconto: p.desconto, pix, frete: p.entrega.preco, total: base - pix + p.entrega.preco };
+  const resgate = p.resgate?.valor || 0; const liquido = base - resgate;
+  const pix = metodo === 'pix' ? Math.round(liquido * pct / 100) : 0;
+  return { subtotal, desconto: p.desconto, resgate, pix, frete: p.entrega.preco, total: liquido - pix + p.entrega.preco };
 }
 function mudar(p, status, obs) {
   p.status = status;
@@ -366,7 +460,7 @@ function codigo() {
   return c;
 }
 export function confirmarPedido({ contato, endereco, entregaId }) {
-  recarregar('produtos'); // pega o estoque mais novo, mesmo com outra aba aberta
+  recarregar('produtos', 'pedidos'); // pega o estoque e os pontos mais novo, mesmo com outra aba aberta
   const ls = linhas();
   if (!ls.length) throw new Error('Seu carrinho está vazio.');
   if (ls.some((l) => l.erro)) throw new Error('Algum item mudou de estoque. Confira o carrinho.');
@@ -375,8 +469,8 @@ export function confirmarPedido({ contato, endereco, entregaId }) {
   const p = {
     cod: codigo(), em: agora(), contaId: cliente()?.id || null, cliente: { ...contato },
     endereco: entregaId === 'retirada' ? null : { ...endereco }, entrega: { id: r.entrega.id, nome: r.entrega.nome, preco: r.entrega.preco },
-    itens: ls.map((l) => ({ pid: l.pid, vid: l.vid, nome: l.p.nome, varNome: l.v.nome, preco: l.p.preco, foto: l.p.fotos[0], pos: l.p.pos, qtd: l.qtd })),
-    cupom: cupomVale() ? S.cupom : null, desconto: r.desconto, pagamento: { metodo: 'pix', status: 'pendente' }, status: 'aguardando',
+    itens: ls.map((l) => ({ pid: l.pid, vid: l.vid, nome: l.p.nome, varNome: l.v.nome, preco: l.p.preco, de: l.p.de || null, foto: l.p.fotos[0], pos: l.p.pos, qtd: l.qtd })),
+    cupom: cupomVale() ? S.cupom : null, desconto: r.desconto, resgate: r.resgate ? r.troca : null, pagamento: { metodo: 'pix', status: 'pendente' }, status: 'aguardando',
     envio: { status: 'esperando', rastreio: '' }, historico: [{ status: 'aguardando', em: agora() }], separados: [],
   };
   S.pedidos.unshift(p);
@@ -387,13 +481,14 @@ export function confirmarPedido({ contato, endereco, entregaId }) {
 function registrar(tipo, i, qtd, obs) {
   S.movimentos.unshift({ id: uid(), em: agora(), tipo, pid: i.pid, vid: i.vid, nome: i.nome, varNome: i.varNome, qtd, obs });
 }
-export function pagar(cod, metodo, resultado) {
+export const maxParcelas = (total) => (total >= 6000 ? 3 : total >= 4000 ? 2 : 1); // no site
+export function pagar(cod, metodo, resultado, parcelas = 1) {
   const p = pedido(cod);
   if (p.status !== 'aguardando') throw new Error('Este pedido não está esperando pagamento.');
-  p.pagamento.metodo = metodo;
+  p.pagamento.metodo = metodo; p.pagamento.parcelas = metodo === 'cartao' ? +parcelas || 1 : 1;
   p.pagamento.status = resultado;
   if (resultado === 'aprovado') {
-    p.pagamento.descPix = S.loja.descPix;
+    p.pagamento.descPix = S.loja.descPix; if (p.contaId && S.loja.fielAtivo) p.pontos = pontosPedido(p);
     p.itens.forEach((i) => {
       const { v } = acharVar(i.pid, i.vid);
       if (v) { i.lotes = sairDoEstoque(v, i.qtd); v.reservado -= i.qtd; }
@@ -432,6 +527,15 @@ export function avancar(cod, rastreio) {
   salvar('pedidos');
   return p;
 }
+// Desfaz o último passo. O pagamento não volta: para isso existe cancelar e reembolsar.
+export const etapaAnterior = (p) => (p.pagamento.status !== 'aprovado' ? null : { separando: 'pago', pronto: 'separando', enviado: 'pronto', entregue: ehRetirada(p) ? 'pronto' : 'enviado' }[p.status]);
+export function voltarEtapa(cod) {
+  const p = pedido(cod); const ant = etapaAnterior(p);
+  if (!ant) throw new Error('Este pedido não tem passo para desfazer.');
+  p.historico.splice(p.historico.findLastIndex((x) => x.status === p.status), 1);
+  p.status = ant; p.envio.status = envioDe(ant); if (ant === 'pronto') p.envio.rastreio = '';
+  salvar('pedidos'); return p;
+}
 export function marcarSeparado(cod, vid) {
   const p = pedido(cod);
   p.separados = p.separados.includes(vid) ? p.separados.filter((x) => x !== vid) : [...p.separados, vid];
@@ -450,16 +554,69 @@ export function comprarDeNovo(cod) {
 }
 
 /* ---------- Estoque e cadastro (dona) ---------- */
+// Entrada ou perda. A venda no balcão tem função própria, logo abaixo.
 export function movimentar(pid, vid, tipo, qtd, obs, validade) {
   const n = Math.floor(Number(qtd));
   if (!(n > 0)) throw new ErroCampo('qtd', 'Digite uma quantidade maior que zero.');
   const { p, v } = acharVar(pid, vid);
   if (!v) throw new ErroCampo('vid', 'Escolha uma opção do produto.');
   if (tipo !== 'entrada' && n > livre(v)) throw new ErroCampo('qtd', `Só há ${livre(v)} livre${livre(v) === 1 ? '' : 's'} para dar baixa.${v.reservado ? ` Outras ${v.reservado} estão reservadas em pedidos.` : ''}${vencidos(v) ? ` ${vencidos(v)} já venceram: dê baixa em Validade.` : ''}`);
-  const sinal = tipo === 'entrada' ? n : -n;
   if (tipo === 'entrada') { const ate = lerValidade(validade); v.estoque += n; porLote(v, ate, n); } else sairDoEstoque(v, n);
-  registrar(tipo, { pid, vid: v.id, nome: p.nome, varNome: v.nome }, sinal, String(obs || '').trim());
-  S.movimentos[0].valor = tipo === 'loja' ? n * p.preco : 0;
+  registrar(tipo, { pid, vid: v.id, nome: p.nome, varNome: v.nome }, tipo === 'entrada' ? n : -n, String(obs || '').trim());
+  S.movimentos[0].valor = 0;
+  salvar('produtos', 'movimentos');
+}
+
+/* ---------- Venda no balcão ----------
+   Uma venda tem um ou mais itens e um pagamento só. Cada item é um movimento de estoque,
+   e todos os movimentos da mesma venda têm o mesmo código em "venda". */
+export function lerDesconto(texto, bruto) {
+  if (!String(texto || '').trim()) return 0;
+  const n = /\d/.test(texto) ? paraCentavos(texto) : NaN;
+  if (!(n >= 0)) throw new ErroCampo('desconto', 'Digite um valor em reais, como 5,00.');
+  if (n && n >= bruto) throw new ErroCampo('desconto', 'O desconto precisa ser menor que o valor da venda.');
+  return n;
+}
+export function registrarVenda({ itens, desconto, pag, parcelas = 1, cliente: chave, obs }) {
+  // confere tudo antes de mexer no estoque, para nunca ficar meia venda
+  const l = itens.map((i) => ({ ...acharVar(i.pid, i.vid), qtd: Math.floor(Number(i.qtd)) }));
+  if (!l.length) throw new ErroCampo('vid', 'Escolha pelo menos um produto.');
+  for (const { p, v, qtd } of l) {
+    if (!v) throw new ErroCampo('vid', 'Um dos produtos não existe mais. Tire da venda e tente de novo.');
+    if (!(qtd > 0) || qtd > livre(v)) throw new ErroCampo('vid', `${p.nome}, ${v.nome}: só há ${livre(v)} no estoque.`);
+  }
+  if (!pag) throw new ErroCampo('pag', 'Escolha como a cliente pagou.');
+  const bruto = l.reduce((t, x) => t + x.p.preco * x.qtd, 0); const desc = lerDesconto(desconto, bruto);
+  const k = chave && clientes().find((x) => x.chave === chave);
+  const venda = 'b-' + uid(); const em = agora(); let resta = desc;
+  l.forEach(({ p, v, qtd }, n) => { // o desconto é da venda toda, então é dividido entre os itens
+    const valor = p.preco * qtd; const d = n === l.length - 1 ? resta : Math.floor((desc * valor) / bruto); resta -= d;
+    const lotes = sairDoEstoque(v, qtd);
+    registrar('loja', { pid: p.id, vid: v.id, nome: p.nome, varNome: v.nome }, -qtd, String(obs || '').trim());
+    Object.assign(S.movimentos[0], { venda, em, lotes, valor: valor - d, de: p.de || null, desc: d, pag, parcelas: pag === 'credito' ? +parcelas || 1 : 1 }, k && { cliente: k.chave, quem: k.nome });
+  });
+  const pontos = k?.conta && S.loja.fielAtivo ? pontosDe(bruto - desc) : 0; if (pontos) S.movimentos[0].pontos = pontos;
+  salvar('produtos', 'movimentos');
+  return vendasBalcao().find((x) => x.id === venda);
+}
+// Junta os movimentos de cada venda. Os mais antigos, sem código, valem como uma venda cada.
+export function vendasBalcao() {
+  const m = new Map();
+  S.movimentos.filter((x) => x.tipo === 'loja').forEach((x) => { const id = x.venda || x.id; m.set(id, [...(m.get(id) || []), x]); });
+  return [...m].map(([id, itens]) => {
+    const { em, quem = '', cliente: dela = '', pag, parcelas = 1, obs } = itens[0]; const soma = (k) => itens.reduce((t, x) => t + (x[k] || 0), 0);
+    return { id, em, quem, cliente: dela, pag, parcelas, obs, itens, qtd: -soma('qtd'), total: soma('valor'), desc: soma('desc'), pontos: soma('pontos') };
+  });
+}
+// A venda sai dos números e dos pontos, os produtos voltam ao estoque e o histórico guarda os dois lados.
+export function cancelarVenda(id) {
+  const x = vendasBalcao().find((y) => y.id === id); if (!x) return;
+  x.itens.forEach((m) => {
+    const { v } = acharVar(m.pid, m.vid); m.tipo = 'cancelada';
+    if (!v) return;
+    v.estoque -= m.qtd; (m.lotes || []).forEach((l) => porLote(v, l.ate, l.qtd, l.exemplo));
+    registrar('devolucao', m, -m.qtd, 'Venda no balcão cancelada');
+  });
   salvar('produtos', 'movimentos');
 }
 export const paraCentavos = (t) => { const n = Number(String(t).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -596,7 +753,7 @@ export function relatorio(dias) {
   const saida = new Map(S.produtos.map((p) => [p.id, { p, qtd: 0, valor: 0 }]));
   const soma = (pid, q, v) => { const s = saida.get(pid); if (s) { s.qtd += q; s.valor += v; } };
   a.pagos.forEach((p) => p.itens.forEach((i) => soma(i.pid, i.qtd, i.preco * i.qtd)));
-  S.movimentos.filter((m) => m.tipo === 'loja' && a.dentro(m.em)).forEach((m) => soma(m.pid, -m.qtd, m.valor || 0));
+  S.movimentos.filter((m) => m.tipo === 'loja' && a.dentro(m.em)).forEach((m) => soma(m.pid, -m.qtd, (m.valor || 0) + (m.desc || 0)));
   const todos = [...saida.values()]; const unidades = todos.reduce((t, s) => t + s.qtd, 0);
   const mais = todos.filter((s) => s.qtd).sort((x, y) => y.qtd - x.qtd || y.valor - x.valor).map((s) => ({ ...s, pct: Math.round((s.qtd / unidades) * 100), dura: Math.floor(disponivel(s.p) / (s.qtd / dias)) }));
   const menos = todos.filter((s) => noAr(s.p) && disponivel(s.p)).sort((x, y) => x.qtd - y.qtd || disponivel(y.p) * y.p.preco - disponivel(x.p) * x.p.preco).map((s) => ({ ...s, parado: disponivel(s.p) * s.p.preco }));
@@ -614,20 +771,89 @@ export function relatorio(dias) {
     pessoas: { novas: quem.filter((e) => !jaComprou.has(e)).length, voltaram: quem.filter((e) => jaComprou.has(e)).length }, cancelados,
   };
 }
+// Todas as vendas dos últimos N dias, do site e do balcão, no mesmo formato
+export const FORMAS = [['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['debito', 'Cartão de débito'], ['credito', 'Crédito à vista'], ['parcelado', 'Crédito parcelado']];
+export const formaTxt = (pag, n) => (pag === 'pix' ? 'Pix' : pag === 'dinheiro' ? 'Dinheiro' : pag === 'debito' ? 'Cartão de débito' : pag ? (n > 1 ? `Crédito em ${n}x` : 'Crédito à vista') : 'Pagamento não informado');
+const grupoPag = (pag, n) => (!pag ? '' : ['pix', 'dinheiro', 'debito'].includes(pag) ? pag : n > 1 ? 'parcelado' : 'credito');
+// Cada item traz o que foi pago (valor), quanto a promoção baixou (promo) e quanto saiu no cupom ou no balcão (extra).
+const itemVenda = (i, qtd, bruto, extra, tipoExtra, fiel = 0) => ({ pid: i.pid, nome: i.nome, varNome: i.varNome, qtd, valor: bruto - extra - fiel, fiel, promo: i.de ? Math.max(0, i.de * qtd - bruto) : 0, extra, tipoExtra: extra ? tipoExtra : '' });
+function itensPedido(p) { // cupom e pontos valem para o pedido todo, então são divididos entre os itens
+  const sub = totais(p).subtotal; const divide = (valor) => { let resta = valor; return p.itens.map((i, k) => { const x = k === p.itens.length - 1 ? resta : Math.floor(valor * i.preco * i.qtd / sub); resta -= x; return x; }); };
+  const cupom = divide(p.desconto); const fiel = divide(p.resgate?.valor || 0);
+  return p.itens.map((i, k) => itemVenda(i, i.qtd, i.preco * i.qtd, cupom[k], 'cupom', fiel[k]));
+}
+export const descontoDe = (i, tipo) => (tipo === 'promo' ? i.promo : tipo === 'fiel' ? i.fiel : tipo ? (i.tipoExtra === tipo ? i.extra : 0) : i.promo + i.extra + i.fiel);
+export function vendas(dias, onde = '') {
+  const ini = inicioDoDia(); ini.setDate(ini.getDate() - dias + 1); const l = [];
+  S.pedidos.forEach((p) => { const em = p.pagamento.status === 'aprovado' && pagoEm(p); if (em && new Date(em) >= ini) l.push({ em, cod: p.cod, onde: 'site', quem: p.cliente.nome, itens: itensPedido(p), pix: totais(p).pix, total: totais(p).total, pag: p.pagamento.metodo, parcelas: p.pagamento.parcelas || 1 }); });
+  vendasBalcao().forEach((v) => { if (new Date(v.em) >= ini) l.push({ em: v.em, onde: 'balcao', quem: v.quem, itens: v.itens.map((m) => itemVenda(m, -m.qtd, (m.valor || 0) + (m.desc || 0), m.desc || 0, 'balcao')), pix: 0, total: v.total, pag: v.pag, parcelas: v.parcelas }); });
+  l.forEach((x) => { x.grupo = grupoPag(x.pag, x.parcelas); x.qtd = x.itens.reduce((t, i) => t + i.qtd, 0); });
+  return l.filter((x) => !onde || x.onde === onde).sort((a, b) => b.em.localeCompare(a.em));
+}
 export function vendasDoMes() { const i = new Date(); i.setDate(1); i.setHours(0, 0, 0, 0); return janela(i, new Date(Date.now() + DIA)).total; }
 export function estoqueBaixo() {
   return S.produtos.filter((p) => p.ativo).flatMap((p) => p.vars.filter((v) => livre(v) <= S.loja.estoqueBaixo).map((v) => ({ p, v }))).sort((a, b) => livre(a.v) - livre(b.v));
 }
+// Junta três origens: contas do site, compras sem conta e a agenda da dona. A chave é o e-mail ou, sem e-mail, o número da agenda.
 export function clientes() {
-  const m = new Map();
-  S.contas.filter((c) => c.perfil === 'CLIENTE').forEach((c) => m.set(c.email, { nome: c.nome, email: c.email, tel: c.tel, conta: true, pedidos: [] }));
+  const m = new Map(); const novo = (x) => ({ tel: '', email: '', obs: '', canal: 'site', conta: false, manual: false, pedidos: [], balcao: [], ...x });
+  S.contas.filter((c) => c.perfil === 'CLIENTE').forEach((c) => m.set(c.email, novo({ chave: c.email, nome: c.nome, email: c.email, tel: c.tel, conta: true, pontos: saldoPontos(c) })));
   S.pedidos.forEach((p) => {
-    const chave = p.contaId ? S.contas.find((c) => c.id === p.contaId)?.email || p.cliente.email : p.cliente.email;
-    if (!m.has(chave)) m.set(chave, { ...p.cliente, conta: false, pedidos: [] });
+    const chave = (p.contaId && S.contas.find((c) => c.id === p.contaId)?.email) || p.cliente.email.trim().toLowerCase();
+    if (!m.has(chave)) m.set(chave, novo({ ...p.cliente, email: chave, chave }));
     m.get(chave).pedidos.push(p);
   });
-  return [...m.values()].map((c) => ({ ...c, gasto: c.pedidos.filter((p) => p.pagamento.status === 'aprovado').reduce((t, p) => t + totais(p).total, 0) }))
+  S.agenda.forEach((a) => { // o que a dona escreveu vale mais do que veio do site
+    const chave = a.email || a.id; const campos = { nome: a.nome, tel: a.tel, canal: a.canal, obs: a.obs };
+    if (m.has(chave)) Object.assign(m.get(chave), campos); else m.set(chave, novo({ ...campos, email: a.email, chave, manual: true }));
+  });
+  vendasBalcao().forEach((x) => { if (x.cliente) m.get(x.cliente)?.balcao.push(x); });
+  return [...m.values()].map((c) => ({ ...c, gasto: c.pedidos.filter((p) => p.pagamento.status === 'aprovado').reduce((t, p) => t + totais(p).total, 0) + c.balcao.reduce((t, x) => t + x.total, 0) }))
     .sort((a, b) => b.gasto - a.gasto || a.nome.localeCompare(b.nome));
+}
+const naAgenda = (chave) => S.agenda.find((a) => (a.email || a.id) === chave);
+function trocarChave(de, para) { // o e-mail mudou: agenda, vendas do balcão e visitas acompanham
+  const a = naAgenda(de); if (a) { if (naAgenda(para)) S.agenda = S.agenda.filter((x) => x !== a); else a.email = para; }
+  S.movimentos.forEach((m) => { if (m.cliente === de) m.cliente = para; }); S.visitas.forEach((v) => { if (v.quem === de) v.quem = para; });
+  salvar('agenda', 'movimentos', 'visitas');
+}
+export function salvarCliente(d, chave) {
+  exigir(d, [['nome', 'Digite o nome da cliente.']]);
+  const todos = clientes(); const k = chave && todos.find((x) => x.chave === chave); const num = (t) => String(t || '').replace(/\D/g, '');
+  const tel = String(d.tel || '').trim(); const email = k && !k.manual ? k.chave : String(d.email || '').trim().toLowerCase();
+  if (tel && num(tel).length < 10) throw new ErroCampo(...regraTel.slice(0, 2));
+  if (d.canal === 'whats' && !tel) throw new ErroCampo('tel', 'Para cliente do WhatsApp, digite o telefone com DDD.');
+  if (email && !emailOk(email)) throw new ErroCampo(...regraEmail.slice(0, 2));
+  const igual = (f) => todos.find((x) => x !== k && f(x));
+  const t = tel && num(tel) !== num(k?.tel) && igual((x) => num(x.tel) === num(tel)); if (t) throw new ErroCampo('tel', `Este telefone já é de ${t.nome}.`);
+  const e = email && igual((x) => x.chave === email); if (e) throw new ErroCampo('email', `Este e-mail já é de ${e.nome}.`);
+  let a = k && naAgenda(chave);
+  if (!a) { a = { id: 'a-' + uid(), criada: agora() }; S.agenda.push(a); }
+  Object.assign(a, { nome: d.nome.trim(), tel, email, canal: d.canal || 'site', obs: String(d.obs || '').trim() });
+  const nova = a.email || a.id; S.movimentos.forEach((m) => { if (chave && m.cliente === chave) { m.cliente = nova; m.quem = a.nome; } });
+  salvar('agenda', 'movimentos'); return nova;
+}
+export function excluirCliente(chave) {
+  S.agenda = S.agenda.filter((a) => (a.email || a.id) !== chave);
+  S.movimentos.forEach((m) => { if (m.cliente === chave) { delete m.cliente; delete m.quem; } });
+  salvar('agenda', 'movimentos');
+}
+
+/* ---------- Visitas ao site ---------- */
+const visitasDesde = (dias) => { const ini = inicioDoDia(); ini.setDate(ini.getDate() - dias + 1); return S.visitas.filter((v) => new Date(v.em) >= ini); };
+function contarVistos(vs) {
+  const n = new Map(); vs.forEach((v) => v.pids.forEach((id) => n.set(id, (n.get(id) || 0) + 1)));
+  const produtos = [...n].map(([id, k]) => ({ p: produto(id), n: k })).filter((x) => x.p).sort((a, b) => b.n - a.n);
+  const cats = S.categorias.map((c) => ({ c, n: produtos.reduce((t, x) => t + (x.p.cat === c.id ? x.n : 0), 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  return { produtos, cats };
+}
+export function visitasDe(chave, dias = 30) { const vs = visitasDesde(dias).filter((v) => v.quem === chave); return { visitas: vs.length, ultima: vs.reduce((m, v) => (v.em > m ? v.em : m), ''), ...contarVistos(vs) }; }
+export function relatorioVisitas(dias) {
+  const vs = visitasDesde(dias); const vendasSite = vendas(dias, 'site'); const { produtos, cats } = contarVistos(vs);
+  produtos.forEach((x) => { x.vendeu = vendasSite.reduce((t, v) => t + v.itens.reduce((q, i) => q + (i.pid === x.p.id ? i.qtd : 0), 0), 0); });
+  const alerta = produtos.slice(0, 10).filter((x) => x.n >= 20).sort((a, b) => a.vendeu / a.n - b.vendeu / b.n)[0];
+  const quem = clientes().map((k) => ({ k, vs: vs.filter((v) => v.quem === k.chave) })).filter((x) => x.vs.length).map((x) => ({ k: x.k, visitas: x.vs.length, cat: contarVistos(x.vs).cats[0]?.c })).sort((a, b) => b.visitas - a.visitas);
+  return { visitas: vs.length, pessoas: new Set(vs.map((v) => v.quem || v.vis)).size, olharam: vs.filter((v) => v.pids.length).length, vistos: vs.reduce((t, v) => t + v.pids.length, 0), vendas: vendasSite.length, produtos, cats, alerta, clientes: quem };
 }
 
 /* ---------- Outra aba mudou algo ---------- */

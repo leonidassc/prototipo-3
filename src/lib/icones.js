@@ -1,5 +1,6 @@
 import { h } from './html.js';
 const D = {
+  presente: '<rect x="4" y="11" width="16" height="9.5" rx="1.5"/><path d="M3 7.500h18V11H3zM12 7.500v13M12 7.500C10 3 5.500 3.500 6.500 7.500M12 7.500c2-4.500 6.500-4 5.500 0"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>', pausa: '<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>',
   video: '<rect x="4" y="3.5" width="16" height="17" rx="4"/><path d="m10 8.5 5.500 3.500-5.500 3.500z"/>',
   som: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>', mudo: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',

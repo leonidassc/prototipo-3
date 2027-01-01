@@ -16,15 +16,15 @@ Cupom de teste: `CHEGUEI10`.
 
 ## Painel da dona
 - **Início**: vendas de hoje, meta do mês, avisos e o que fazer agora
-- **Pedidos**: quadro por etapa (ou lista)
-- **Venda no balcão**: registra o que foi vendido na loja, fora do site, e baixa o estoque
-- **Números**: o que mais e menos sai, categorias, dias, pagamento, entrega e clientes
-- **Produtos**: agrupados por categoria; toque no nome para editar, pôr em promoção ou excluir
-- **Categorias**: criar, editar, excluir (os produtos vão para outra) e entrar para adicionar produtos
-- **Estoque**: entrada de mercadoria e "Tirar do estoque" (quebrou, virou amostra, sumiu)
-- **Estoque > Validade**: o que venceu, o que vence em 30 e em 90 dias. O que venceu não é vendido na loja
+- **Pedidos**: quadro por etapa (ou lista). Arrastar pede confirmação, e dá para desfazer ou voltar uma etapa
+- **Venda no balcão**: uma venda pode ter vários produtos, com um pagamento só. Registra a forma de pagamento, as parcelas e o desconto, calcula o troco e baixa o estoque. Dá para cancelar uma venda do dia, e os produtos voltam ao estoque
+- **Números**: o que mais e menos sai, categorias, dias, entrega e clientes. **Vendas e pagamentos** lista todas as vendas por Pix, dinheiro, débito, crédito e parcelado, e em cada forma mostra quantas vendas e quanto dinheiro vieram do site e do balcão. **Por produto** mostra cada venda de um produto. **Descontos** mostra o que saiu em promoção, com cupom ou com desconto dado no balcão. Todas separam site e balcão
+- **Clientes**: quem tem conta, quem comprou sem conta e quem a dona cadastrou (WhatsApp ou loja). Dá para adicionar, editar e ligar à venda no balcão. **Visitas ao site** mostra pessoas, produtos e categorias mais vistos (dados de exemplo mais o que for visto neste navegador)
+- **Produtos**: agrupados por categoria; toque no nome para editar, dar desconto ou excluir. Na aba Categorias dá para criar, editar, excluir e entrar em cada uma
+- **Estoque**: escreva o nome do produto e toque em "Repor" ou "Tirar" (quebrou, virou amostra, sumiu)
+- **Estoque > Validade**: por categoria e por prazo: o que venceu, o que vence em 30 e em 90 dias. O que venceu não é vendido na loja
 - **Reels**: vídeos curtos que aparecem na loja. O vídeo enviado fica só no navegador em que foi enviado
-- **Promoções e frete**: descontos, cupom, fretes e Pix
+- **Promoções e frete**: descontos, cupom, plano fidelidade, fretes e Pix. No plano, cada R$ 1 em produtos vale 1 ponto para quem compra com conta (no site ou no balcão), e a dona escolhe quantos pontos viram desconto
 
 ## Publicar no GitHub Pages
 1. Envie a pasta para o GitHub, sem a `node_modules` (o `.gitignore` já cuida disso).
@@ -45,4 +45,4 @@ npm run build    # atualiza a pasta docs
 - `src/estilos/`: aparência (as cores ficam no começo de `base.css`)
 - `public/logo.png`: logo
 
-Depois de mudar `src/dados.js`, clique em "Reiniciar demonstração" no rodapé para ver os dados novos.
+Depois de mudar `src/dados.js`, clique em "Reiniciar demonstração" (em Dados da loja, no painel, ou em Privacidade, na loja) para ver os dados novos.
