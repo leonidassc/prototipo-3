@@ -124,7 +124,7 @@ export function conteudoProduto(p, emPainel) {
       ${l && l <= S.loja.estoqueBaixo ? h`<p class="${s.poucas}">${l === 1 ? 'Última unidade' : `Últimas ${l} unidades`} em estoque</p>` : ''}
       <div class="${s.comprar}">${botoes}</div>
       ${reelDo(p.id) ? h`<a class="${s.verReel}" href="#/reels/${reelDo(p.id).id}">${ico('video')}Ver em vídeo</a>` : ''}
-      <ul class="${s.promessas}"><li>${ico('caminhao')}<span>Chega entre <b>${data(a)}</b> e <b>${data(b)}</b> na entrega econômica</span></li><li>${ico('loja')}<span>Retire grátis na ${S.loja.endereco}</span></li>${S.loja.fielAtivo ? h`<li>${ico('presente')}<span><a href="#/fidelidade">Vale ${pts(L.pontosDe(p.preco))}</a> comprando com conta</span></li>` : ''}<li>${ico('repetir')}<span><a href="#/trocas">Troca em até 7 dias</a></span></li></ul>
+      <ul class="${s.promessas}"><li>${ico('caminhao')}<span>Chega entre <b>${data(a)}</b> e <b>${data(b)}</b> na entrega econômica</span></li><li>${ico('loja')}<span>Retire grátis na ${S.loja.endereco}</span></li>${S.loja.fielAtivo ? h`<li>${ico('presente')}<span><a href="#/fidelidade">Vale ${pts(L.pontosGanha(p.preco))}</a> comprando com conta</span></li>` : ''}<li>${ico('repetir')}<span><a href="#/trocas">Troca em até 7 dias</a></span></li></ul>
       <div class="${s.sobre}"><h3>Sobre o produto</h3><p>${p.desc}</p>${p.detalhes?.length ? h`<ul>${p.detalhes.map((d) => h`<li>${d}</li>`)}</ul>` : ''}<p class="${s.nota}">Produto fictício. A foto é ilustrativa.</p></div>
     </div>
     ${comb.length ? h`<div class="${s.combina}"><h3>Combina com este</h3>${trilho(comb, 'Combina com este')}</div>` : ''}

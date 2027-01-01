@@ -24,7 +24,9 @@ Cupom de teste: `CHEGUEI10`.
 - **Estoque**: escreva o nome do produto e toque em "Repor" ou "Tirar" (quebrou, virou amostra, sumiu)
 - **Estoque > Validade**: por categoria e por prazo: o que venceu, o que vence em 30 e em 90 dias. O que venceu não é vendido na loja
 - **Reels**: vídeos curtos que aparecem na loja. O vídeo enviado fica só no navegador em que foi enviado
-- **Promoções e frete**: descontos, cupom, plano fidelidade, fretes e Pix. No plano, cada R$ 1 em produtos vale 1 ponto para quem compra com conta (no site ou no balcão), e a dona escolhe quantos pontos viram desconto
+- **Promoções**: produtos em oferta, sugestões e cupom
+- **Plano fidelidade**: cada R$ 1 em produtos vale 1 ponto para quem compra com conta, no site ou no balcão. A dona escolhe quantos pontos viram desconto, o prazo, os pontos de boas-vindas e o dobro no mês do aniversário, e vê na hora quanto a regra custa. A aba Clientes mostra quem está no plano, quem já pode trocar, quem tem pontos vencendo, quem faz aniversário no mês e quem ainda está fora. Em **Brindes e mimos**, a dona cadastra presentes que as clientes trocam por pontos, dá um mimo de graça para quem quiser e vê o que falta entregar. Também dá ou tira pontos de uma cliente, com motivo. Os pontos podem ser usados no carrinho e na venda no balcão
+- **Frete e Pix**: preço das entregas, frete grátis e desconto do Pix
 
 ## Publicar no GitHub Pages
 1. Envie a pasta para o GitHub, sem a `node_modules` (o `.gitignore` já cuida disso).

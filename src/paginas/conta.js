@@ -2,7 +2,7 @@ import { h, ico, c, cx, btn, reais, data, campo, marcar, aviso, contas, miniItem
 import * as L from '../loja.js';
 import { CONTAS_DEMO } from '../dados.js';
 import { camposEndereco } from './checkout.js';
-import { corpoFidelidade, pts } from '../pontos.js';
+import { corpoFidelidade, pts, campoNiver, MESES } from '../pontos.js';
 import s from '../estilos/conta.module.css';
 const { S } = L;
 
@@ -20,12 +20,12 @@ export function entrar({ q }) {
 export function criar({ q }) {
   if (L.cliente()) return { desvio: '#/perfil' };
   return { titulo: 'Criar conta', aba: 'perfil', topo: 'voltar', pai: '#/perfil', html: h`<div class="${s.estreito}"><h1>Criar conta</h1><p>Guarde favoritos, acompanhe seus pedidos${S.loja.fielAtivo ? ' e junte pontos que viram desconto' : ''}.</p>
-    <form data-f="criar" class="${s.form}"><input type="hidden" name="depois" value="${q.depois || ''}">${campo('nome', 'Nome', { auto: 'name', largo: true })}${campo('email', 'E-mail', { tipo: 'email', auto: 'email', largo: true })}${campo('tel', 'Celular com DDD', { tipo: 'tel', auto: 'tel', modo: 'tel', d: 'tel', largo: true })}${campo('senha', 'Crie uma senha', { tipo: 'password', auto: 'new-password', largo: true, dica: 'Pelo menos 6 caracteres.' })}${avisoSenha()}${btn('Criar conta', { submit: true })}</form>
+    <form data-f="criar" class="${s.form}"><input type="hidden" name="depois" value="${q.depois || ''}">${campo('nome', 'Nome', { auto: 'name', largo: true })}${campo('email', 'E-mail', { tipo: 'email', auto: 'email', largo: true })}${campo('tel', 'Celular com DDD', { tipo: 'tel', auto: 'tel', modo: 'tel', d: 'tel', largo: true })}${campo('senha', 'Crie uma senha', { tipo: 'password', auto: 'new-password', largo: true, dica: 'Pelo menos 6 caracteres.' })}${S.loja.fielAtivo && S.loja.fielNiver ? campoNiver() : ''}${avisoSenha()}${btn('Criar conta', { submit: true })}</form>
     <p class="${s.troca}">Já tem conta? <a href="#/entrar${q.depois ? `?depois=${q.depois}` : ''}">Entrar</a></p></div>` };
 }
-const segue = (d, n) => { toast(`Oi, ${n.split(' ')[0]}!`); nav.ir(d.depois === 'checkout' ? '#/checkout/contato' : '#/perfil', true); };
+const segue = (d, n, mais = '') => { toast(`Oi, ${n.split(' ')[0]}!${mais}`); nav.ir(d.depois === 'checkout' ? '#/checkout/contato' : '#/perfil', true); };
 formularios.entrar = (d) => segue(d, L.entrar(d.email, d.senha, 'CLIENTE').nome);
-formularios.criar = (d) => segue(d, L.criarConta(d).nome);
+formularios.criar = (d) => { const k = L.criarConta(d); const n = S.loja.fielAtivo ? L.saldoPontos(k) : 0; segue(d, k.nome, n ? ` Você já ganhou ${pts(n)}.` : ''); };
 acoes.sair = () => { L.sair(); nav.ir('#/perfil'); nav.atualizar(); toast('Você saiu da conta'); };
 
 /* ---------- Perfil ---------- */
@@ -97,7 +97,7 @@ acoes.editarEnd = (el) => {
 };
 formularios.endereco = (d) => { L.salvarEndereco(d, d.id); fecharPainel(); nav.atualizar(); toast('Endereço salvo'); };
 acoes.excluirEnd = async (el) => { if (await confirmar('Excluir endereço?', 'Os pedidos antigos não mudam.', 'Excluir', { perigo: true })) { L.removerEndereco(el.dataset.id); nav.atualizar(); toast('Endereço excluído'); } };
-export const dados = () => conta('dados', 'Meus dados', () => { const k = L.cliente(); return h`<form data-f="dados" class="${cx(s.form, c.caixa)}">${campo('nome', 'Nome', { valor: k.nome, auto: 'name', largo: true })}${campo('email', 'E-mail', { valor: k.email, tipo: 'email', auto: 'email', largo: true })}${campo('tel', 'Celular com DDD', { valor: k.tel, tipo: 'tel', auto: 'tel', d: 'tel', largo: true })}<h2 class="${c.largo}">Trocar a senha</h2>${avisoSenha()}${campo('atual', 'Senha atual', { tipo: 'password', auto: 'current-password', opcional: true })}${campo('nova', 'Nova senha', { tipo: 'password', auto: 'new-password', opcional: true })}${btn('Salvar', { submit: true })}</form>`; });
+export const dados = () => conta('dados', 'Meus dados', () => { const k = L.cliente(); return h`<form data-f="dados" class="${cx(s.form, c.caixa)}">${campo('nome', 'Nome', { valor: k.nome, auto: 'name', largo: true })}${campo('email', 'E-mail', { valor: k.email, tipo: 'email', auto: 'email', largo: true })}${campo('tel', 'Celular com DDD', { valor: k.tel, tipo: 'tel', auto: 'tel', d: 'tel', largo: true })}${!S.loja.fielAtivo || !S.loja.fielNiver ? '' : k.niver ? h`<p class="${c.largo}"><b>Mês do aniversário: ${MESES[k.niver - 1]}</b><br><small>Está errado? Fale com a loja para mudar.</small></p>` : campoNiver('', 'No mês do aniversário, suas compras valem pontos em dobro. Confira antes de salvar: depois, só a loja muda.')}<h2 class="${c.largo}">Trocar a senha</h2>${avisoSenha()}${campo('atual', 'Senha atual', { tipo: 'password', auto: 'current-password', opcional: true })}${campo('nova', 'Nova senha', { tipo: 'password', auto: 'new-password', opcional: true })}${btn('Salvar', { submit: true })}</form>`; });
 formularios.dados = (d) => { L.atualizarDados(d); nav.atualizar(); toast('Dados salvos'); };
 
 /* ---------- Plano fidelidade ---------- */
@@ -106,7 +106,7 @@ export const fidelidade = () => (!S.loja.fielAtivo ? { desvio: '#/' } : L.client
 /* ---------- Textos ---------- */
 const texto = (titulo, dentro) => ({ titulo, aba: 'perfil', topo: 'voltar', pai: '#/perfil', html: h`<div class="${s.texto}"><h1>${titulo}</h1>${dentro}</div>` });
 export const trocas = () => texto('Trocas e devoluções', h`${aviso('Texto de exemplo. Revise com um profissional antes de abrir a loja de verdade.')}<h2>Desistiu da compra?</h2><p>Em compras pela internet, você pode desistir em até 7 dias depois de receber. Devolva o produto sem uso e na embalagem original.</p><h2>Chegou com defeito?</h2><p>Fale com a gente em até 30 dias, com uma foto do produto e o código do pedido. Trocamos ou devolvemos o valor.</p><h2>Produto aberto</h2><p>Por higiene, maquiagem e cosméticos abertos só são trocados em caso de defeito ou alergia comprovada.</p><h2>Como pedir</h2><ol><li>Tenha o código do pedido em mãos.</li><li>Fale com a loja pelo telefone ${S.loja.tel}.</li><li>Leve até a loja ou combine o envio.</li></ol>${btn('Falar com a loja', { href: '#/contato' })}`);
-export const privacidade = () => texto('Privacidade', h`${aviso('Texto de exemplo. Revise com um profissional antes de abrir a loja de verdade.')}<h2>Nesta demonstração</h2><p>Tudo o que você digita fica só neste navegador. Nada é enviado para a loja nem para a internet. Use dados inventados. As visitas e os produtos que você abre também ficam guardados aqui e aparecem no painel da dona.</p><h2>Na loja de verdade</h2><p>Usaríamos nome, contato e endereço apenas para entregar os pedidos e avisar sobre eles. Com a sua permissão, também guardaríamos os produtos que você olhou, para a loja saber o que interessa mais. Dados de cartão ficariam com a empresa de pagamento, nunca com a loja.</p><h2>Apagar tudo</h2><p>Apaga contas, pedidos e favoritos deste navegador e volta tudo ao começo.</p>${btn('Reiniciar demonstração', { a: 'reiniciar', tipo: 'perigoClaro' })}`);
+export const privacidade = () => texto('Privacidade', h`${aviso('Texto de exemplo. Revise com um profissional antes de abrir a loja de verdade.')}<h2>Nesta demonstração</h2><p>Tudo o que você digita fica só neste navegador. Nada é enviado para a loja nem para a internet. Use dados inventados. As visitas e os produtos que você abre também ficam guardados aqui e aparecem no painel da dona.</p><h2>Na loja de verdade</h2><p>Usaríamos nome, contato e endereço apenas para entregar os pedidos e avisar sobre eles. O mês do aniversário é opcional e serviria só para os pontos em dobro. Com a sua permissão, também guardaríamos os produtos que você olhou, para a loja saber o que interessa mais. Dados de cartão ficariam com a empresa de pagamento, nunca com a loja.</p><h2>Apagar tudo</h2><p>Apaga contas, pedidos e favoritos deste navegador e volta tudo ao começo.</p>${btn('Reiniciar demonstração', { a: 'reiniciar', tipo: 'perigoClaro' })}`);
 export const contato = () => texto('Falar com a loja', h`<div class="${s.contato}">${foto('fachada', { peq: false, alt: 'Fachada cor-de-rosa da loja Cheguei!' })}<div>
   <p>${ico('fone')}<span><b>Telefone</b><a href="tel:+55${S.loja.tel.replace(/\D/g, '')}">${S.loja.tel}</a></span></p>
   <p>${ico('foto')}<span><b>Instagram</b><a href="https://www.instagram.com/${S.loja.instagram.replace(/[^\w.]/g, '')}/" target="_blank" rel="noopener">${S.loja.instagram}</a></span></p>

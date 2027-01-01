@@ -96,7 +96,7 @@ export const lojaInicial = {
   cupomPct: 10,
   cupomAtivo: true,
   meta: 500000,
-  fielAtivo: true, fielPontos: 100, fielValor: 500, // plano fidelidade: R$ 1 = 1 ponto; 100 pontos = R$ 5
+  fielAtivo: true, fielPontos: 100, fielValor: 500, fielMeses: 12, fielBoasVindas: 50, fielNiver: true, // plano fidelidade: R$ 1 = 1 ponto; 100 pontos = R$ 5
 };
 
 export const CONTAS_DEMO = {
